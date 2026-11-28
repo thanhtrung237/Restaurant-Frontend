@@ -33,6 +33,7 @@ test("opens, issues and prints an invoice after bank verification", async ({ pag
     window.print = () => {
       const count = Number(sessionStorage.getItem("print-count") ?? 0)
       sessionStorage.setItem("print-count", String(count + 1))
+      sessionStorage.setItem("printed-receipt-title", document.title)
       sessionStorage.setItem(
         "printed-receipt-text",
         document.getElementById("invoice-print")?.textContent ?? "",
@@ -123,6 +124,10 @@ test("opens, issues and prints an invoice after bank verification", async ({ pag
   )
   await expect(page.getByText("Đang chờ ngân hàng xác nhận chuyển khoản")).toBeVisible()
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("print-count"))).toBe("1")
+  expect(await page.evaluate(() => sessionStorage.getItem("printed-receipt-title"))).toBe(
+    "Phiếu tạm tính - HD-45",
+  )
+  await expect(page).toHaveTitle("T&T POS")
   await expect(page.getByText("×2", { exact: true })).toBeVisible()
   await page.emulateMedia({ media: "print" })
   const prebill = page.locator("#invoice-print")
@@ -149,6 +154,10 @@ test("opens, issues and prints an invoice after bank verification", async ({ pag
   status = "PAID"
   await expect(page).toHaveURL(/\/e-invoices\/45$/)
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("print-count"))).toBe("2")
+  expect(await page.evaluate(() => sessionStorage.getItem("printed-receipt-title"))).toBe(
+    "Hóa đơn - HD-45",
+  )
+  await expect(page).toHaveTitle("T&T POS")
   const printedReceipt = await page.evaluate(() => sessionStorage.getItem("printed-receipt-text"))
   expect(printedReceipt).toContain("Nhân viên bán: Nguyễn Minh Anh")
   expect(printedReceipt).not.toMatch(/NV045|Chuyển khoản/)
@@ -174,7 +183,9 @@ test("groups repeated dishes into a single-page invoice without changing the tot
         },
       }),
     )
-    window.print = () => document.body.setAttribute("data-print-called", "true")
+    window.print = () => {
+      document.body.dataset.printTitle = document.title
+    }
   })
   await page.route("**/ws/**", (route) => route.abort())
   let writes = 0
@@ -269,7 +280,8 @@ test("groups repeated dishes into a single-page invoice without changing the tot
   await expect(page.getByText("Nguyễn Minh Anh · NV045", { exact: true })).toBeVisible()
   await expect(page.getByRole("table").locator("tbody tr")).toHaveCount(4)
   await print.click()
-  await expect(page.locator("body")).toHaveAttribute("data-print-called", "true")
+  await expect(page.locator("body")).toHaveAttribute("data-print-title", "Hóa đơn - HD-45")
+  await expect(page).toHaveTitle("T&T POS")
   expect(writes).toBe(0)
 
   await page.emulateMedia({ media: "print" })

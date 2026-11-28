@@ -225,6 +225,7 @@ async function mockKitchenPrinting(page: Page) {
               ),
             )
             const output = document.documentElement.dataset
+            output.kitchenPrintTitle = document.title
             output.kitchenPrintedRows = JSON.stringify(rows)
             output.kitchenPrintedTotal =
               printDoc?.querySelector(".footer strong")?.textContent ?? ""
@@ -300,6 +301,11 @@ test("batch confirmation keeps the selection on failure and returns focus to the
   await expect(dialog).toBeHidden()
   await expect(trigger).toHaveCount(0)
   await expect(page.locator("html")).toHaveAttribute("data-kitchen-printed", "true")
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-kitchen-print-title",
+    /^Phiếu bếp - Bàn 12 - \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}$/,
+  )
+  await expect(page).toHaveTitle("T&T POS")
   await expect(page.getByRole("region", { name: "Danh sách món chế biến" })).toBeFocused()
   expect(attempts).toBe(2)
 

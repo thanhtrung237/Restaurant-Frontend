@@ -3,7 +3,11 @@ import { createPortal } from "react-dom"
 import type { Invoice } from "@/types/models"
 import type { InvoiceLine } from "./invoice-lines"
 import type { QrCodeResponse } from "@/api/invoices.api"
-import { printToLocalEmulator, setReceiptPaperSize } from "@/lib/receipt-paper"
+import {
+  printReceiptWithTitle,
+  printToLocalEmulator,
+  setReceiptPaperSize,
+} from "@/lib/receipt-paper"
 import "./invoice-print.css"
 import invoicePrintCss from "./invoice-print.css?inline"
 
@@ -32,7 +36,7 @@ export function printInvoiceReceipt() {
   if (!receipt) return
   if (printToLocalEmulator(() => `<style>${invoicePrintCss}</style>${receipt.outerHTML}`)) return
   setReceiptPaperSize(receipt, "invoice-receipt")
-  window.print()
+  printReceiptWithTitle(receipt.dataset.printTitle || "Hóa đơn")
 }
 
 export function InvoicePrint({
@@ -69,9 +73,10 @@ export function InvoicePrint({
   }, [autoPrint, invoice.id, invoice.invoiceNumber])
 
   const seller = transfer ? printedBy?.fullName?.trim() : invoice.eInvoiceIssuedByName?.trim()
+  const printTitle = `${transfer ? "Phiếu tạm tính" : "Hóa đơn"} - ${invoice.invoiceNumber?.trim() || invoice.id}`
 
   return createPortal(
-    <article id="invoice-print" lang="vi">
+    <article id="invoice-print" lang="vi" data-print-title={printTitle}>
       <header>
         <p>{invoice.branchName ?? "Nhà hàng"}</p>
         <h1>{transfer ? "Phiếu tạm tính" : "Hóa đơn thanh toán"}</h1>

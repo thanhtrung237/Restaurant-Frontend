@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/PageHeader"
 import { useAuthStore } from "@/stores/auth.store"
 import { cn } from "@/lib/utils"
 import { Minus, Plus, Scale, X } from "lucide-react"
+import { format } from "date-fns"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
 import {
@@ -46,6 +47,7 @@ import {
   RECEIPT_CONTENT_WIDTH_MM,
   RECEIPT_MARGIN_MM,
   RECEIPT_PAPER_WIDTH_MM,
+  printReceiptWithTitle,
   printToLocalEmulator,
   setReceiptPaperSize,
 } from "@/lib/receipt-paper"
@@ -63,6 +65,7 @@ function printKitchenSlip(params: {
   if (!items.length) return
 
   const now = new Date()
+  const printTitle = `Phiếu bếp - ${tableName} - ${format(now, "yyyy-MM-dd HH-mm-ss")}`
   const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(
     2,
     "0",
@@ -80,8 +83,12 @@ function printKitchenSlip(params: {
   iframe.style.border = "0"
   document.body.appendChild(iframe)
 
-  const doc = iframe.contentWindow?.document
-  if (!doc) return
+  const printWindow = iframe.contentWindow
+  if (!printWindow) {
+    iframe.remove()
+    return
+  }
+  const doc = printWindow.document
 
   const escapeText = (text: string) =>
     text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -123,7 +130,7 @@ function printKitchenSlip(params: {
     <!DOCTYPE html>
     <html lang="vi">
       <head>
-        <title>Phiếu Bếp - ${escapeText(tableName)}</title>
+        <title>${escapeText(printTitle)}</title>
         <style>
           @page kitchen-ticket {
             size: ${RECEIPT_PAPER_WIDTH_MM}mm 200mm;
@@ -216,8 +223,8 @@ function printKitchenSlip(params: {
   setTimeout(() => {
     try {
       setReceiptPaperSize(doc.body, "kitchen-ticket")
-      iframe.contentWindow?.focus()
-      iframe.contentWindow?.print()
+      printWindow.focus()
+      printReceiptWithTitle(printTitle, printWindow)
     } catch (e) {
       console.error("Print kitchen slip failed:", e)
     } finally {
@@ -225,7 +232,7 @@ function printKitchenSlip(params: {
         onPrintComplete?.()
       }
       setTimeout(() => {
-        document.body.removeChild(iframe)
+        iframe.remove()
       }, 2000)
     }
   }, 300)

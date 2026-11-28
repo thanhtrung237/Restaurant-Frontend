@@ -20,6 +20,21 @@ export function setReceiptPaperSize(receipt: HTMLElement, pageName: string) {
   if (!style.isConnected) doc.head.appendChild(style)
 }
 
+export function printReceiptWithTitle(title: string, printWindow: Window = window) {
+  // Chrome uses the tab title as the suggested PDF name, including for iframe prints.
+  const previousTitle = document.title
+  document.title = title
+    .replace(/[<>:"/\\|?*]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\.+$/, "")
+  try {
+    printWindow.print()
+  } finally {
+    document.title = previousTitle
+  }
+}
+
 export function printToLocalEmulator(getHtml: () => string) {
   if (!import.meta.env.DEV_POS_EMULATOR) return
 

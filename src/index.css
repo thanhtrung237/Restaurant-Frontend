@@ -257,7 +257,9 @@
   --toast-inset-right: max(0.75rem, env(safe-area-inset-right));
   top: max(0.75rem, env(safe-area-inset-top));
   right: var(--toast-inset-right);
+  left: var(--toast-inset-left);
   width: min(20rem, calc(100% - var(--toast-inset-left) - var(--toast-inset-right)));
+  margin-inline: auto;
 }
 
 .toast-viewport > .toast-card:nth-child(n + 2 of [data-state="open"]),

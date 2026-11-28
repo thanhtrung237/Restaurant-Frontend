@@ -92,7 +92,7 @@ function App() {
         </Suspense>
       </AuthSessionBridge>
       <Toaster />
-      <SonnerToaster position="top-right" />
+      <SonnerToaster position="top-center" />
     </QueryProvider>
   )
 }
