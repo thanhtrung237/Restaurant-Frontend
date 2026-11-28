@@ -19,6 +19,41 @@ const session = {
 }
 const TOKEN = "server-issued-guest-capability"
 
+test("the customer domain guides guests without a QR code and opens a scanned table", async ({
+  page,
+  baseURL,
+}) => {
+  const customerOrigin = "https://ttpos-order.thanhtrung.click"
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "pho-viet-auth",
+      JSON.stringify({ state: { account: { id: 1 } }, version: 1 }),
+    )
+  })
+  await page.route(`${customerOrigin}/**`, async (route) => {
+    const { pathname, search, searchParams } = new URL(route.request().url())
+    if (pathname.startsWith("/api/v1/")) {
+      expect(pathname).toBe("/api/v1/guest/table")
+      expect(searchParams.get("qrCode")).toBe("QR-B1-T1")
+      return route.fulfill({ json: { data: table } })
+    }
+    const response = await page.request.get(new URL(pathname + search, baseURL).href)
+    await route.fulfill({ response })
+  })
+
+  for (const path of ["/", "/table", "/table/", "/ban/"]) {
+    await page.goto(customerOrigin + path)
+    await expect(page.getByRole("heading", { name: "Quét mã QR tại bàn để gọi món" })).toBeVisible()
+    await expect(page.getByText("Mở camera điện thoại")).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  }
+
+  await page.goto(`${customerOrigin}/table/QR-B1-T1`)
+  await expect(page.getByRole("heading", { name: table.restaurantName })).toBeVisible()
+  await expect(page.getByText(table.tableName, { exact: true })).toBeVisible()
+})
+
 test("confirms the invoice total before showing the guest payment QR", async ({ page }) => {
   await page.addInitScript(
     ({ token, session }) => {

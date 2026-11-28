@@ -8,10 +8,38 @@
  */
 export const CUSTOMER_BASE = "/table"
 export const LEGACY_CUSTOMER_BASE = "/ban"
+const CUSTOMER_HOSTNAME = "ttpos-order.thanhtrung.click"
+const PRODUCTION_PORTAL_HOSTNAMES = [
+  "ttpos-restaurant.thanhtrung.click",
+  "www.ttpos-restaurant.thanhtrung.click",
+  "platform-admin.thanhtrung.click",
+  "restaurant-frontend-iuh.vercel.app",
+]
 const CUSTOMER_TABLE = `${CUSTOMER_BASE}/:qrCode`
+
+export function isCustomerHost() {
+  return window.location.hostname.toLowerCase() === CUSTOMER_HOSTNAME
+}
+
+export function isCustomerLandingPath(pathname: string) {
+  const path = pathname.toLowerCase().replace(/\/+$/, "") || "/"
+  return isCustomerHost() && ["/", CUSTOMER_BASE, LEGACY_CUSTOMER_BASE].includes(path)
+}
 
 export function getTableGuestPath(qrCode: string) {
   return `${CUSTOMER_BASE}/${encodeURIComponent(qrCode)}`
+}
+
+export function getCustomerBaseUrl() {
+  if (typeof window === "undefined") return "http://localhost:5173"
+  const { hostname, origin } = window.location
+  return PRODUCTION_PORTAL_HOSTNAMES.includes(hostname.toLowerCase())
+    ? `https://${CUSTOMER_HOSTNAME}`
+    : origin
+}
+
+export function getTableGuestUrl(qrCode: string) {
+  return getCustomerBaseUrl() + getTableGuestPath(qrCode)
 }
 
 export const CUSTOMER_PATHS = {

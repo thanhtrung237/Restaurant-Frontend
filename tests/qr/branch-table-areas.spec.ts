@@ -3,8 +3,12 @@ import { mockSessionRefresh } from "./staff-session"
 
 test("creates areas, moves tables and safely removes them from branch operations", async ({
   page,
+  baseURL,
 }) => {
   test.setTimeout(60000)
+  const staffOrigin = "https://www.ttpos-restaurant.thanhtrung.click"
+  const customerOrigin = "https://ttpos-order.thanhtrung.click"
+  const branchUrl = `${staffOrigin}/branch-manager/branches`
   const branch = { id: 10, restaurantId: 1, name: "Chi nhánh Quận 1", status: "ACTIVE" }
   const areas = [{ id: 1, branchId: branch.id, name: "Tầng 1", status: "ACTIVE" }]
   const tables = [
@@ -33,6 +37,13 @@ test("creates areas, moves tables and safely removes them from branch operations
         },
       }),
     )
+  })
+  await page.route("https://fonts.googleapis.com/**", (route) => route.abort())
+  await page.route(`${staffOrigin}/**`, async (route) => {
+    const { pathname, search } = new URL(route.request().url())
+    await route.fulfill({
+      response: await page.request.get(new URL(pathname + search, baseURL).href),
+    })
   })
   await page.route("**/ws/**", (route) => route.abort())
   await page.route("**/api/v1/**", async (route) => {
@@ -82,7 +93,10 @@ test("creates areas, moves tables and safely removes them from branch operations
       tables.push(table)
       data = table
     }
-    if (path === "/tables/31/generate-qr") data = tables[1]
+    if (path === "/tables/31/generate-qr") {
+      expect(new URL(request.url()).searchParams.get("frontendBaseUrl")).toBe(customerOrigin)
+      data = `${customerOrigin}/table/${tables[1].qrCode}`
+    }
     if (path === "/tables/30" && method === "PUT") {
       expect(request.postDataJSON()).toMatchObject({ areaId: 2 })
       tables[0] = { ...tables[0], areaId: 2, areaName: "Sân thượng" }
@@ -105,7 +119,7 @@ test("creates areas, moves tables and safely removes them from branch operations
 
   await page.setViewportSize({ width: 375, height: 812 })
   await mockSessionRefresh(page)
-  await page.goto("/branch-manager/branches")
+  await page.goto(branchUrl)
   const filter = page.getByRole("combobox", { name: "Lọc theo khu vực" })
   const usage = page.getByRole("combobox", { name: "Lọc theo trạng thái sử dụng" })
   await expect(usage).toHaveText("Đang sử dụng")
@@ -137,6 +151,20 @@ test("creates areas, moves tables and safely removes them from branch operations
   await expect(page.getByText("Bàn 01", { exact: true })).toHaveCount(0)
 
   await page.setViewportSize({ width: 1231, height: 905 })
+  await page.getByRole("button", { name: "In QR", exact: true }).click()
+  const singleQr = page.getByRole("dialog", { name: "Mã QR Bàn 02" })
+  const expectedQrUrl = `${customerOrigin}/table/QR-B10-02`
+  await expect(singleQr.locator("a")).toHaveAttribute("href", expectedQrUrl)
+  await page.evaluate(() => {
+    window.open = (url) => {
+      document.body.dataset.previewQrUrl = String(url)
+      return null
+    }
+  })
+  await singleQr.getByRole("button", { name: "Mở thử trên web" }).click()
+  await expect(page.locator("body")).toHaveAttribute("data-preview-qr-url", expectedQrUrl)
+  await page.keyboard.press("Escape")
+
   const printDialog = page.getByRole("dialog", { name: "In QR hàng loạt" })
   const printScope = printDialog.getByRole("combobox", { name: "Phạm vi in QR" })
   await page.getByRole("button", { name: "In QR hàng loạt", exact: true }).click()
@@ -172,7 +200,7 @@ test("creates areas, moves tables and safely removes them from branch operations
   await expect(areaOnFloorMap.getByText("Bàn 02", { exact: true })).toBeVisible()
 
   await mockSessionRefresh(page)
-  await page.goto("/branch-manager/branches")
+  await page.goto(branchUrl)
   await filter.click()
   await page.getByRole("option", { name: "Sân thượng (2)" }).click()
   await page.getByRole("button", { name: "Xóa khu vực", exact: true }).click()
@@ -261,7 +289,7 @@ test("creates areas, moves tables and safely removes them from branch operations
     qrCode: "",
   })
   await mockSessionRefresh(page)
-  await page.goto("/branch-manager/branches")
+  await page.goto(branchUrl)
   await page.getByRole("button", { name: "In QR hàng loạt", exact: true }).click()
   await expect(printDialog.getByRole("button", { name: "In 10 mã QR" })).toBeEnabled()
   await expect(printDialog.getByText("1 bàn chưa có mã QR")).toBeVisible()

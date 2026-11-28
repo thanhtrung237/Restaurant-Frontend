@@ -17,8 +17,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { DraggableTableQr, getTableGuestUrl } from "@/components/common/TableCard"
-import { getTableGuestPath } from "@/app/router/paths/customer.paths"
+import { DraggableTableQr } from "@/components/common/TableCard"
+import { getTableGuestUrl } from "@/app/router/paths/customer.paths"
 import type { DiningTable, Area } from "@/types/models"
 import { groupBranchTables } from "../table-areas"
 import "./table-qr-print.css"
@@ -325,8 +325,6 @@ export function PrintSingleQrModal({
 }: PrintSingleQrModalProps) {
   if (!table) return null
 
-  const scanLink = getTableGuestPath(table.qrCode || table.name)
-
   // Bàn chưa có mã QR thì thẻ in ra chỉ là khung rỗng — chặn in thay vì để nhân viên
   // dán một tờ giấy không quét được lên bàn (FR-TBL-02).
   const canPrint = Boolean(table.qrCode)
@@ -395,7 +393,10 @@ export function PrintSingleQrModal({
             <Button
               type="button"
               variant="outline"
-              onClick={() => window.open(scanLink, "_blank")}
+              disabled={!canPrint}
+              onClick={() => {
+                if (table.qrCode) window.open(getTableGuestUrl(table.qrCode), "_blank", "noopener")
+              }}
               className="h-10 rounded-xl gap-1.5 text-xs font-semibold"
             >
               <ExternalLink className="size-3.5" />

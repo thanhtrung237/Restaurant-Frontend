@@ -20,7 +20,7 @@ import RoleHomeRedirect from "./RoleHomeRedirect"
 import ForbiddenPage from "./fallback/ForbiddenPage"
 import { FORBIDDEN_PATH } from "./post-login-target"
 import { AUTH_PATHS, isPlatformHost } from "./paths/auth.paths"
-import { CUSTOMER_PATHS } from "./paths/customer.paths"
+import { CUSTOMER_PATHS, isCustomerHost, isCustomerLandingPath } from "./paths/customer.paths"
 import { getLegacyPathTarget } from "./legacy-paths"
 
 // ---- Auth pages ----
@@ -29,6 +29,7 @@ const ForgotPasswordPage = lazy(() => import("@/features/auth/pages/forgot-passw
 const FirstLoginPasswordPage = lazy(() => import("@/features/auth/pages/first-login-password"))
 
 // ---- Customer pages (Mobile / Khách hàng) ----
+const CustomerLandingPage = lazy(() => import("@/features/customer/pages/landing"))
 const TableOpenQrPage = lazy(() => import("@/features/customer/pages/table-open-qr"))
 const WaitingTableOpenPage = lazy(() => import("@/features/customer/pages/waiting-table-open"))
 const MenuPage = lazy(() => import("@/features/customer/pages/menu"))
@@ -421,12 +422,14 @@ export const router = createBrowserRouter([
    * người đang làm việc ra màn đăng nhập. `RoleHomeRedirect` viết sẵn cho việc này từ trước
    * nhưng chưa được gắn vào route nào.
    */
-  { path: "/", element: <RoleHomeRedirect /> },
+  { path: "/", element: isCustomerHost() ? <CustomerLandingPage /> : <RoleHomeRedirect /> },
   { path: "*", element: <LegacyRouteRedirect /> },
 ])
 
 function LegacyRouteRedirect() {
   const location = useLocation()
+  if (isCustomerLandingPath(location.pathname)) return <CustomerLandingPage />
+
   const pathname = getLegacyPathTarget(location.pathname)
   if (!pathname) return <NotFoundPage />
 

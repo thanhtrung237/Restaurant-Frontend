@@ -187,10 +187,7 @@ function BranchDetail({ branchId, onConfigBranch }: BranchDetailPageProps) {
       })
 
       // 2. Tự động sinh mã QR cho bàn mới qua POST /tables/{id}/generate-qr
-      await generateQrMutation.mutateAsync({
-        id: created.id,
-        frontendBaseUrl: window.location.origin,
-      })
+      await generateQrMutation.mutateAsync(created.id)
 
       toast({
         title: "Tạo bàn thành công",

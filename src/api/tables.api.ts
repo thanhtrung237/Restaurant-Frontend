@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/http"
+import { getCustomerBaseUrl } from "@/app/router/paths/customer.paths"
 import { qk } from "@/lib/query-keys"
 import type { DiningTable } from "@/types/models"
 import type { DiningTableStatus } from "@/types/enums"
@@ -34,16 +35,14 @@ export function changeTableStatus(id: number, status: DiningTableStatus) {
 export function generateTableQrCode(id: number, frontendBaseUrl?: string) {
   return apiPost<string>(`/tables/${id}/generate-qr`, null, {
     params: {
-      frontendBaseUrl:
-        frontendBaseUrl ?? (typeof window !== "undefined" ? window.location.origin : undefined),
+      frontendBaseUrl: frontendBaseUrl ?? getCustomerBaseUrl(),
     },
   })
 }
 export function getTableQrUrl(id: number, frontendBaseUrl?: string) {
   return apiGet<string>(`/tables/${id}/qr-url`, {
     params: {
-      frontendBaseUrl:
-        frontendBaseUrl ?? (typeof window !== "undefined" ? window.location.origin : undefined),
+      frontendBaseUrl: frontendBaseUrl ?? getCustomerBaseUrl(),
     },
   })
 }

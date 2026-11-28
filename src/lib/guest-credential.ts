@@ -1,4 +1,8 @@
-import { CUSTOMER_BASE, LEGACY_CUSTOMER_BASE } from "@/app/router/paths/customer.paths"
+import {
+  CUSTOMER_BASE,
+  LEGACY_CUSTOMER_BASE,
+  isCustomerLandingPath,
+} from "@/app/router/paths/customer.paths"
 
 /** A guest capability is kept per tab. Never manufacture credentials from session IDs. */
 const KEY = "restaurant-guest-credential-v1"
@@ -31,5 +35,8 @@ export function clearGuestCredential() {
 }
 export function isCustomerPage() {
   const pathname = window.location.pathname.toLowerCase()
-  return [CUSTOMER_BASE, LEGACY_CUSTOMER_BASE].some((base) => pathname.startsWith(`${base}/`))
+  return (
+    isCustomerLandingPath(pathname) ||
+    [CUSTOMER_BASE, LEGACY_CUSTOMER_BASE].some((base) => pathname.startsWith(`${base}/`))
+  )
 }
