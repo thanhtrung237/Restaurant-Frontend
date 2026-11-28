@@ -7,7 +7,7 @@ test("creates areas, moves tables and safely removes them from branch operations
 }) => {
   test.setTimeout(60000)
   const staffOrigin = "https://www.ttpos-restaurant.thanhtrung.click"
-  const customerOrigin = "https://ttpos-order.thanhtrung.click"
+  const customerOrigin = "https://order.pos.test"
   const branchUrl = `${staffOrigin}/branch-manager/branches`
   const branch = { id: 10, restaurantId: 1, name: "Chi nhánh Quận 1", status: "ACTIVE" }
   const areas = [{ id: 1, branchId: branch.id, name: "Tầng 1", status: "ACTIVE" }]

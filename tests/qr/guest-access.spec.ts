@@ -23,7 +23,7 @@ test("the customer domain guides guests without a QR code and opens a scanned ta
   page,
   baseURL,
 }) => {
-  const customerOrigin = "https://ttpos-order.thanhtrung.click"
+  const customerOrigin = "https://order.pos.test"
   await page.setViewportSize({ width: 360, height: 800 })
   await page.addInitScript(() => {
     localStorage.setItem(

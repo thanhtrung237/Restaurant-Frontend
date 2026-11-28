@@ -8,17 +8,24 @@
  */
 export const CUSTOMER_BASE = "/table"
 export const LEGACY_CUSTOMER_BASE = "/ban"
-const CUSTOMER_HOSTNAME = "ttpos-order.thanhtrung.click"
-const PRODUCTION_PORTAL_HOSTNAMES = [
-  "ttpos-restaurant.thanhtrung.click",
-  "www.ttpos-restaurant.thanhtrung.click",
-  "platform-admin.thanhtrung.click",
-  "restaurant-frontend-iuh.vercel.app",
-]
 const CUSTOMER_TABLE = `${CUSTOMER_BASE}/:qrCode`
+const customerUrl = parseCustomerUrl(import.meta.env.VITE_CUSTOMER_BASE_URL?.trim())
+
+function parseCustomerUrl(value?: string) {
+  if (!value) return
+
+  try {
+    const url = new URL(value)
+    if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) {
+      return url
+    }
+  } catch {
+    // Invalid configuration falls back to the current browser origin.
+  }
+}
 
 export function isCustomerHost() {
-  return window.location.hostname.toLowerCase() === CUSTOMER_HOSTNAME
+  return window.location.hostname.toLowerCase() === customerUrl?.hostname
 }
 
 export function isCustomerLandingPath(pathname: string) {
@@ -31,11 +38,9 @@ export function getTableGuestPath(qrCode: string) {
 }
 
 export function getCustomerBaseUrl() {
+  if (customerUrl) return customerUrl.origin
   if (typeof window === "undefined") return "http://localhost:5173"
-  const { hostname, origin } = window.location
-  return PRODUCTION_PORTAL_HOSTNAMES.includes(hostname.toLowerCase())
-    ? `https://${CUSTOMER_HOSTNAME}`
-    : origin
+  return window.location.origin
 }
 
 export function getTableGuestUrl(qrCode: string) {

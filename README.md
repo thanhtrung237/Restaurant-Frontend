@@ -63,3 +63,18 @@ lỗi, xem báo cáo Playwright trong mục Artifacts.
 
 Vercel triển khai frontend từ repo GitHub. Để build và chạy Docker thủ công,
 xem mục [Docker local](#docker-local).
+
+Trong **Vercel → Settings → Environment Variables**, đặt các biến sau ở
+**Production** dưới dạng **Config** trước khi triển khai frontend:
+
+```dotenv
+VITE_CUSTOMER_BASE_URL=https://ttpos-order.thanhtrung.click
+VITE_PLATFORM_HOSTNAME=platform-admin.thanhtrung.click
+VITE_API_BASE_URL=/api/v1
+VITE_WS_URL=https://restaurant.thanhtrung.click/ws
+```
+
+Frontend nhận diện cổng khách và tạo link QR từ `VITE_CUSTOMER_BASE_URL`.
+Khi phát triển local, có thể để trống biến này để QR trỏ về origin hiện tại.
+`VITE_PLATFORM_HOSTNAME` nhận hostname, ví dụ `admin.example.com`.
+Các biến `VITE_*` được đưa vào bản build, vì vậy cần redeploy sau khi thay đổi.

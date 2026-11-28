@@ -60,10 +60,12 @@ function LoginBrand({
         alt="T&T POS"
         width={112}
         height={112}
-        className="size-16 shrink-0 lg:size-[72px]"
+        className="size-16 shrink-0 lg:size-20"
       />
       {showDescriptor && (
-        <span className="text-base font-semibold xl:text-lg">Phần mềm POS nhà hàng</span>
+        <span className="text-[22px] leading-tight font-semibold xl:text-[26px]">
+          Phần mềm POS nhà hàng
+        </span>
       )}
     </div>
   )

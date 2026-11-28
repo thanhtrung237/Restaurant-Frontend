@@ -6,23 +6,12 @@ test("restaurant login requires a restaurant code", async ({ page }) => {
   await expect(page.getByLabel("Mã nhà hàng")).toHaveAttribute("required", "")
 })
 
-test("the configured platform hostname opens the platform login from its root", async ({
-  page,
-  baseURL,
-}) => {
-  const url = new URL("/", baseURL)
-  url.hostname = "localhost"
-  await page.goto(url.href)
-  await expect(page).toHaveURL(/\/platform-login$/)
-  await expect(page.getByLabel("Mã nhà hàng")).toHaveCount(0)
-})
-
 for (const path of ["/", "/login"]) {
-  test(`the production platform hostname redirects ${path} to platform login`, async ({
+  test(`the configured platform hostname redirects ${path} to platform login`, async ({
     page,
     baseURL,
   }) => {
-    const hostname = "platform-admin.thanhtrung.click"
+    const hostname = "platform.pos.test"
     await page.route(`https://${hostname}/**`, async (route) => {
       const { pathname, search } = new URL(route.request().url())
       const response = await page.request.get(new URL(pathname + search, baseURL).href)
