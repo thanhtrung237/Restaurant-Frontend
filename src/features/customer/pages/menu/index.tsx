@@ -27,6 +27,7 @@ import {
   useOrderDetailsBySession,
   useCallStaff,
 } from "@/features/customer/api"
+import { getGuestVenueName, useGuestTable } from "@/features/customer/api/guest-access.api"
 import { useBillLocked } from "@/features/customer/hooks/use-bill-locked"
 import { TABLE_SESSION_STATUS_LABEL } from "@/types/enums"
 import {
@@ -61,19 +62,6 @@ interface CategoryTab {
 }
 
 /**
- * Bỏ tiền tố hành chính ("Nhà hàng ", "Chi nhánh ") để hiển thị gọn trong header mobile,
- * vd: "Nhà hàng Phở Việt" + "Chi nhánh Quận 1" -> "Phở Việt · Quận 1".
- */
-function stripKnownPrefix(text: string, prefixes: string[]): string {
-  for (const prefix of prefixes) {
-    if (text.toLowerCase().startsWith(prefix.toLowerCase())) {
-      return text.slice(prefix.length).trim()
-    }
-  }
-  return text
-}
-
-/**
  * Thực đơn — Fetch menu thực tế từ API
  * Nguồn: Mobile / Thực đơn
  *
@@ -93,11 +81,11 @@ export default function MenuPage() {
 
   // QD-09: phien da yeu cau tinh tien -> khoa goi them mon (nguon: trang thai phien o BE)
   const billLocked = useBillLocked()
-  const tableSession = useCustomerSessionStore((s) => s.tableSession)
+  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
   const setSession = useCustomerSessionStore((s) => s.setSession)
-  const qrCodeInStore = useCustomerSessionStore((s) => s.qrCode)
   const branchId = tableSession?.branchId
-  const tableName = tableSession?.tableName || "Bàn"
+  const { data: tableInfo } = useGuestTable(branchId, qrCode)
+  const tableName = tableInfo?.tableName || tableSession?.tableName || "Bàn"
   // Khách có thể vào xem trước thực đơn khi phiên còn WAITING_FOR_OPEN (xem
   // `waiting-table-open` → "Xem trước thực đơn"), nhưng CHỈ được xem — chưa
   // được thêm món vào giỏ cho tới khi nhân viên xác nhận mở bàn (SERVING).
@@ -130,7 +118,7 @@ export default function MenuPage() {
     if (!tableSession || isTableOpenConfirmed) return
     if (polledSession && polledSession.status === "SERVING") {
       setSession({
-        qrCode: qrCodeInStore ?? qrCode ?? "",
+        qrCode: qrCode ?? "",
         tableSession: polledSession,
       })
       toast({
@@ -139,10 +127,10 @@ export default function MenuPage() {
         variant: "success",
       })
     }
-  }, [polledSession, tableSession, isTableOpenConfirmed, qrCodeInStore, qrCode, setSession, toast])
+  }, [polledSession, tableSession, isTableOpenConfirmed, qrCode, setSession, toast])
 
   // Fetch menu từ API — trả thẳng mảng BranchMenuItem[]
-  const { data: menuItems = [], isLoading, error } = useBranchMenu(branchId ?? 1)
+  const { data: menuItems = [], isLoading, error } = useBranchMenu(branchId)
 
   // Lấy KM đang chạy tại chi nhánh (BE đã filter: active, đúng ngày/giờ/lượt)
   // Dùng `useActivePromotionsByBranch` thay vì batch-fetch riêng để FE & BE
@@ -347,12 +335,7 @@ export default function MenuPage() {
     )
   }
 
-  // TODO(api): BE chưa trả tên nhà hàng/chi nhánh trong TableSession hay BranchMenuItem —
-  // tạm thời hardcode như bản cũ, cần bổ sung khi có API GET /branches/{id} công khai cho khách.
-  const restaurantName = "Nhà hàng Phở Việt"
-  const branchName = "Chi nhánh chính"
-  const shortRestaurantName = stripKnownPrefix(restaurantName, ["Nhà hàng "])
-  const shortBranchName = stripKnownPrefix(branchName, ["Chi nhánh "])
+  const menuTitle = getGuestVenueName(tableInfo) || "Thực đơn"
 
   return (
     <div className="relative flex flex-1 flex-col bg-surface-page min-h-dvh w-full">
@@ -365,7 +348,7 @@ export default function MenuPage() {
                 {tableName.toUpperCase()}
               </p>
               <h1 className="truncate max-md:whitespace-normal max-md:wrap-anywhere text-lg sm:text-xl font-bold text-text-primary tracking-tight mt-0.5">
-                {shortRestaurantName} · {shortBranchName}
+                {menuTitle}
               </h1>
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-2 pt-0.5">

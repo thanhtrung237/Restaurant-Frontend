@@ -1,4 +1,5 @@
-import { useParams } from "react-router-dom"
+import { Navigate, useParams } from "react-router-dom"
+import { RESTAURANT_ADMIN_PATHS } from "@/app/router/paths"
 import { BranchConfigPage as SharedBranchConfigPage } from "@/features/shared/branch-detail/BranchConfigPage"
 
 /**
@@ -8,7 +9,15 @@ import { BranchConfigPage as SharedBranchConfigPage } from "@/features/shared/br
  */
 export default function BranchConfigPage() {
   const { branchId } = useParams<{ branchId: string }>()
-  const currentBranchId = Number(branchId) || 1
+  const currentBranchId = Number(branchId)
+  if (
+    !branchId ||
+    !/^\d+$/.test(branchId) ||
+    !Number.isSafeInteger(currentBranchId) ||
+    currentBranchId <= 0
+  ) {
+    return <Navigate to={RESTAURANT_ADMIN_PATHS.BRANCH} replace />
+  }
 
   return <SharedBranchConfigPage branchId={currentBranchId} />
 }

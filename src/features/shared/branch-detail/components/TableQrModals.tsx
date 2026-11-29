@@ -321,7 +321,7 @@ export function PrintSingleQrModal({
   open,
   onOpenChange,
   table,
-  branchName = "Phở Việt",
+  branchName,
 }: PrintSingleQrModalProps) {
   if (!table) return null
 
@@ -351,9 +351,11 @@ export function PrintSingleQrModal({
           id="printable-single-qr"
           className="my-4 rounded-2xl border-2 border-border-default bg-white p-6 shadow-sm flex flex-col items-center"
         >
-          <p className="text-sm font-bold text-brand-primary uppercase tracking-wider">
-            {branchName}
-          </p>
+          {branchName && (
+            <p className="text-sm font-bold text-brand-primary uppercase tracking-wider">
+              {branchName}
+            </p>
+          )}
           <p className="text-2xl font-extrabold text-text-primary mt-1">{table.name}</p>
           <p className="text-xs text-text-tertiary mt-0.5">
             {table.capacity} chỗ · {table.areaName || "Khu vực chính"}
@@ -437,7 +439,7 @@ export function PrintAllQrModal({
   areas,
   areaFilter,
   onAreaFilterChange,
-  branchName = "Phở Việt",
+  branchName,
 }: PrintAllQrModalProps) {
   const tableGroups = groupBranchTables(areas, tables)
   const selectedGroup = tableGroups.get(areaFilter)
@@ -459,7 +461,9 @@ export function PrintAllQrModal({
         <DialogContent className="max-h-[90dvh] overflow-y-auto p-4 sm:max-w-[760px] sm:p-6">
           <DialogHeader className="pr-8">
             <DialogTitle className="text-xl">In QR hàng loạt</DialogTitle>
-            <DialogDescription>{branchName} · Khổ A4</DialogDescription>
+            <DialogDescription>
+              {branchName ? `${branchName} · Khổ A4` : "Khổ A4"}
+            </DialogDescription>
           </DialogHeader>
           <div className="flex flex-wrap items-center gap-2 border-b border-border-default pb-4 sm:justify-between">
             <Select value={selectedGroup ? areaFilter : "all"} onValueChange={onAreaFilterChange}>
@@ -539,7 +543,7 @@ function BulkQrCard({
   print = false,
 }: {
   table: DiningTable & { qrCode: string }
-  branchName: string
+  branchName?: string
   print?: boolean
 }) {
   const details = [
@@ -550,9 +554,11 @@ function BulkQrCard({
     .join(" · ")
   return (
     <div className="bulk-table-qr-card flex min-w-0 flex-col items-center rounded-xl border border-gray-300 bg-white p-2 text-center text-gray-900 sm:p-4">
-      <p className="w-full break-words text-[11px] font-bold uppercase text-brand-primary">
-        {branchName}
-      </p>
+      {branchName && (
+        <p className="w-full break-words text-[11px] font-bold uppercase text-brand-primary">
+          {branchName}
+        </p>
+      )}
       <p className="w-full break-words text-base font-bold leading-tight sm:text-xl">
         {table.name}
       </p>

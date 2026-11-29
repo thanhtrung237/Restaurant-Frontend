@@ -3,6 +3,7 @@ import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import type { TableSession } from "@/types/models"
 import type { AppliedPromo } from "@/features/customer/lib/pricing"
+import { getBranchIdFromTableQr } from "@/features/customer/lib/table-qr"
 import { getTableByQrCode } from "@/api/tables.api"
 import { getOpenSessionByTable } from "@/api/table-sessions.api"
 
@@ -106,9 +107,8 @@ export const useCustomerSessionStore = create<CustomerSessionState>()(
  * Trả về TableSession active nếu tìm thấy, hoặc null nếu bàn không có phiên active nào.
  */
 export async function syncCustomerSessionWithBackend(qrCode: string): Promise<TableSession | null> {
-  if (!qrCode) return null
-  const branchMatch = qrCode.match(/(?:QR-)?B(\d+)/i)
-  const branchId = branchMatch ? parseInt(branchMatch[1], 10) : 1
+  const branchId = getBranchIdFromTableQr(qrCode)
+  if (branchId == null) return null
 
   try {
     const table = await getTableByQrCode(branchId, qrCode)

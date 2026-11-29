@@ -61,7 +61,7 @@ function printKitchenSlip(params: {
   items: KDSTicketItem[]
   onPrintComplete?: () => void
 }) {
-  const { branchName = "Phở Việt", tableName, items, onPrintComplete } = params
+  const { branchName, tableName, items, onPrintComplete } = params
   if (!items.length) return
 
   const now = new Date()
@@ -187,7 +187,7 @@ function printKitchenSlip(params: {
       </head>
       <body>
         <div class="header">
-          <div style="font-size: 12px; font-weight: 600; text-transform: uppercase;">${escapeText(branchName)}</div>
+          ${branchName ? `<div style="font-size: 12px; font-weight: 600; text-transform: uppercase;">${escapeText(branchName)}</div>` : ""}
           <div class="title">*** PHIẾU BẾP ***</div>
           <div class="table-name">${items[0].takeaway ? "" : "BÀN: "}${escapeText(tableName)}</div>
           <div class="meta">Giờ in: ${timeStr}</div>

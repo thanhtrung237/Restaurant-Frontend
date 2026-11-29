@@ -1,9 +1,9 @@
 import { useNavigate, useParams, generatePath } from "react-router-dom"
-import { X, Info, Phone } from "lucide-react"
+import { X, Info, Phone, Store } from "lucide-react"
 import { CUSTOMER_PATHS } from "@/app/router/paths"
-import { useTableByQrCode } from "@/features/customer/api"
+import { getGuestVenueName, useGuestTable } from "@/features/customer/api/guest-access.api"
+import { useCallTableStaff } from "@/features/customer/hooks/use-call-table-staff"
 import { useCustomerSessionStore } from "@/features/customer/store/session.store"
-import { useToast } from "@/hooks/use-toast"
 
 /**
  * Chưa thể gọi món / Từ chối
@@ -14,29 +14,11 @@ import { useToast } from "@/hooks/use-toast"
 export default function OrderRejectedPage() {
   const navigate = useNavigate()
   const { qrCode } = useParams<{ qrCode: string }>()
-  const { toast } = useToast()
+  const { callStaff, canCallStaff, isCallingStaff } = useCallTableStaff(qrCode)
 
-  // Trang này có thể mở khi CHƯA có phiên bàn, nên không dựa hẳn vào session store.
-  // Tách branchId từ mã QR giống các màn khách khác (vd: "QR-B1-T01" -> 1).
-  const tableSession = useCustomerSessionStore((s) => s.tableSession)
-  const branchMatch = qrCode ? qrCode.match(/(?:QR[-_\s]*)?B(\d+)/i) : null
-  const branchId = branchMatch ? Number(branchMatch[1]) : undefined
-
-  // `GET /tables/branch/{branchId}/qr/{qrCode}` là endpoint công khai và trả kèm
-  // `branchName` — dùng được cho khách chưa đăng nhập.
-  // (`GET /branches/{id}` KHÔNG dùng được: BE đặt @PreAuthorize("isAuthenticated()").)
-  const { data: table } = useTableByQrCode(branchId, qrCode)
-
-  const tableName = tableSession?.tableName || table?.name || "Bàn"
-  const branchName = table?.branchName || ""
-
-  function handleCallStaff() {
-    toast({
-      title: "Đã gọi nhân viên hỗ trợ",
-      description: `${tableName} · Nhân viên sẽ đến hỗ trợ trong giây lát.`,
-      variant: "info",
-    })
-  }
+  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
+  const { data: tableInfo } = useGuestTable(tableSession?.branchId, qrCode)
+  const tableName = tableInfo?.tableName || tableSession?.tableName || "Bàn"
 
   function handleRescan() {
     navigate(generatePath(CUSTOMER_PATHS.TABLE_OPEN_QR, { qrCode: qrCode ?? "" }))
@@ -64,13 +46,13 @@ export default function OrderRejectedPage() {
           {/* Thẻ thông tin bàn và chi nhánh */}
           <div className="mt-6 flex w-full items-center gap-3.5 rounded-[20px] bg-[#F8F9FA] p-4 text-left">
             <div className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-[#FEEBE4]">
-              <span className="text-lg font-black text-brand-primary">P</span>
+              <Store aria-hidden="true" className="size-5 text-brand-primary" />
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-text-primary">
-                Phở Việt · {branchName}
+                {getGuestVenueName(tableInfo) || "Thông tin bàn"}
               </p>
-              <p className="mt-0.5 text-xs text-text-tertiary">{tableName} · mã QR hợp lệ</p>
+              <p className="mt-0.5 text-xs text-text-tertiary">{tableName}</p>
             </div>
           </div>
 
@@ -85,14 +67,17 @@ export default function OrderRejectedPage() {
 
         {/* Nhóm nút hành động dưới cùng */}
         <div className="mt-8 flex flex-col items-center gap-4">
-          <button
-            type="button"
-            onClick={handleCallStaff}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-[16px] bg-brand-primary text-sm sm:text-base font-bold text-white shadow-none transition-colors hover:bg-brand-primary-hover active:scale-[0.99]"
-          >
-            <Phone className="size-4.5 text-white" />
-            <span>Gọi nhân viên hỗ trợ</span>
-          </button>
+          {canCallStaff && (
+            <button
+              type="button"
+              onClick={callStaff}
+              disabled={isCallingStaff}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-[16px] bg-brand-primary text-sm sm:text-base font-bold text-white shadow-none transition-colors hover:bg-brand-primary-hover active:scale-[0.99] disabled:opacity-60"
+            >
+              <Phone className="size-4.5 text-white" />
+              <span>{isCallingStaff ? "Đang gửi yêu cầu..." : "Gọi nhân viên hỗ trợ"}</span>
+            </button>
+          )}
 
           <button
             type="button"

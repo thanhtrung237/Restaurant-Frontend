@@ -19,6 +19,93 @@ const session = {
 }
 const TOKEN = "server-issued-guest-capability"
 
+test("guest support buttons send authorized calls and report the API result", async ({ page }) => {
+  const qrCode = "QR-B1-T1"
+  const activeSession = { ...session, status: "SERVING" }
+  await page.route("https://fonts.googleapis.com/**", (route) => route.abort())
+  await page.route("**/ws/**", (route) => route.abort())
+  await page.addInitScript(
+    ({ token, session, qrCode }) => {
+      sessionStorage.setItem(
+        "restaurant-guest-credential-v1",
+        JSON.stringify({ sessionId: session.id, token }),
+      )
+      localStorage.setItem(
+        "pho-viet-customer-session",
+        JSON.stringify({ state: { qrCode, tableSession: session }, version: 2 }),
+      )
+    },
+    { token: TOKEN, session: activeSession, qrCode },
+  )
+
+  let requests = 0
+  let responseStatus = 200
+  let allowResponse = Promise.resolve()
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (path.endsWith("/call-staff")) {
+      requests += 1
+      expect(path).toBe("/api/v1/table-sessions/10/call-staff")
+      expect(request.method()).toBe("POST")
+      expect(request.headers()["x-guest-token"]).toBe(TOKEN)
+      await allowResponse
+      return route.fulfill({ status: responseStatus, json: { data: null } })
+    }
+
+    if (path.endsWith("/guest/table")) {
+      const { searchParams } = new URL(request.url())
+      const otherBranch = searchParams.get("qrCode") === "QR-B5-T2"
+      const branchId = otherBranch ? 5 : table.branchId
+      expect(searchParams.get("branchId")).toBe(String(branchId))
+      const data = otherBranch ? { ...table, branchId, branchName: "Chi nhánh khác" } : table
+      return route.fulfill({ json: { data } })
+    }
+
+    const data = path.includes("/tables/branch/1/qr/")
+      ? { id: table.tableId, name: table.tableName, branchName: table.branchName }
+      : path.endsWith("/table-sessions/table/1/open") || path.endsWith("/table-sessions/10")
+        ? activeSession
+        : path.includes("/order-details/")
+          ? []
+          : null
+    await route.fulfill({ json: { data } })
+  })
+
+  for (const [path, label, status] of [
+    ["invoice", "Hoặc gọi nhân viên thu tiền mặt", 200],
+    ["payment-failed", "Gọi nhân viên hỗ trợ", 403],
+    ["rejected", "Gọi nhân viên hỗ trợ", 200],
+  ] as const) {
+    responseStatus = status
+    let finish!: () => void
+    allowResponse = new Promise((resolve) => {
+      finish = resolve
+    })
+    try {
+      await page.goto(`/table/${qrCode}/${path}`)
+      if (path !== "payment-failed") {
+        await expect(
+          page.getByText("Nhà hàng test · Chi nhánh test", { exact: true }),
+        ).toBeVisible()
+      }
+      await page.getByRole("button", { name: label, exact: true }).click()
+      await expect(page.getByRole("button", { name: "Đang gửi yêu cầu..." })).toBeDisabled()
+      await expect(page.getByText("Đã gửi yêu cầu gọi nhân viên", { exact: true })).toHaveCount(0)
+    } finally {
+      finish()
+    }
+    const result = status === 200 ? "Đã gửi yêu cầu gọi nhân viên" : "Chưa gọi được nhân viên"
+    await expect(page.getByText(result, { exact: true })).toBeVisible()
+  }
+
+  await page.goto("/table/QR-B5-T2/rejected")
+  await expect(page.getByText("Nhà hàng test · Chi nhánh khác", { exact: true })).toBeVisible()
+  await expect(page.getByText("Vui lòng liên hệ nhân viên", { exact: false })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Gọi nhân viên hỗ trợ" })).toHaveCount(0)
+  expect(requests).toBe(3)
+})
+
 test("the customer domain guides guests without a QR code and opens a scanned table", async ({
   page,
   baseURL,
@@ -54,7 +141,11 @@ test("the customer domain guides guests without a QR code and opens a scanned ta
   await expect(page.getByText(table.tableName, { exact: true })).toBeVisible()
 })
 
-test("confirms the invoice total before showing the guest payment QR", async ({ page }) => {
+test("confirms the QR total and displays the recorded payment time after settlement", async ({
+  page,
+}) => {
+  let invoicePaid = false
+  let includePaymentTimes = true
   await page.addInitScript(
     ({ token, session }) => {
       sessionStorage.setItem(
@@ -73,12 +164,19 @@ test("confirms the invoice total before showing the guest payment QR", async ({ 
     }
     if (route.request().method() === "OPTIONS" || path.endsWith("/qr-opened"))
       return route.fulfill({ status: 204, headers })
+    // The detail endpoint can detect settlement before the session query refreshes.
+    const settled =
+      invoicePaid && (path.endsWith("/invoices/45") || page.url().endsWith("/payment-success"))
     let data: unknown = {
       id: 45,
       tableSessionId: 10,
       invoiceNumber: "HD-45",
       grandTotal: 22680,
-      status: "PENDING",
+      status: settled ? "PAID" : "PENDING",
+      payments:
+        settled && includePaymentTimes
+          ? [{ paidAt: "2025-03-08T19:42:12.123" }, { paidAt: "2025-03-08T19:30:00" }]
+          : [],
     }
     if (path.endsWith("/tables/branch/1/qr/QR-B1-T1")) data = { id: 1, name: "Bàn test" }
     if (path.endsWith("/table-sessions/table/1/open"))
@@ -108,6 +206,17 @@ test("confirms the invoice total before showing the guest payment QR", async ({ 
   expect(request.headers()["x-guest-token"]).toBe(TOKEN)
   expect(request.postDataJSON()).toEqual({ expectedTotal: 22680 })
   await expect(page.getByRole("img", { name: "VietQR Thanh toán" })).toBeVisible()
+
+  invoicePaid = true
+  await expect(page).toHaveURL(/payment-success$/)
+  const completedAt = page.getByText("Đã hoàn tất · 08/03/2025 19:42", { exact: true })
+  await expect(completedAt).toBeVisible()
+  await page.reload()
+  await expect(completedAt).toBeVisible()
+
+  includePaymentTimes = false
+  await page.reload()
+  await expect(page.getByText("Đã hoàn tất", { exact: true })).toBeVisible()
 })
 
 async function mockApi(page: Page, info = table, activeSession = session) {
@@ -126,6 +235,8 @@ async function mockApi(page: Page, info = table, activeSession = session) {
     }
     let data: unknown = []
     if (url.pathname.endsWith("/guest/table")) data = info
+    else if (url.pathname.includes(`/tables/branch/${info.branchId}/qr/`))
+      data = { id: info.tableId }
     else if (url.pathname.endsWith("/guest/access")) data = { token: TOKEN, session: activeSession }
     else if (/\/table-sessions\/(10|table\/1\/open)$/.test(url.pathname)) data = activeSession
     await route.fulfill({
@@ -156,6 +267,7 @@ test("a printed QR link still opens a guest session and polling uses only the se
   expect(request.postDataJSON().location.latitude).toBe(10)
   expect(request.headers().authorization).toBeUndefined()
   await expect(page).toHaveURL(/waiting-for-table/)
+  await expect(page.getByText("Nhà hàng test · Chi nhánh test", { exact: true })).toBeVisible()
   await expect
     .poll(() =>
       page.evaluate(
@@ -292,13 +404,39 @@ test("a valid credential resumes the table without confirmation or location", as
   expect(admissions).toBe(0)
 })
 
-test("a serving table opens the menu after confirmation", async ({ page, context }) => {
+test("a serving table shows the restaurant and branch name on its menu after reload", async ({
+  page,
+  context,
+}) => {
+  const qrCode = "QR-B5-T1"
+  const guestTable = {
+    ...table,
+    branchId: 5,
+    restaurantName: "Beo Korean",
+    branchName: "VN Quận 1",
+    joinRequired: true,
+  }
+  const menuBranches: string[] = []
+  page.on("request", (request) => {
+    const match = new URL(request.url()).pathname.match(/\/branches\/(\d+)\/menu$/)
+    if (match) menuBranches.push(match[1])
+  })
+  await page.route("https://fonts.googleapis.com/**", (route) => route.abort())
   await context.grantPermissions(["geolocation"])
   await context.setGeolocation({ latitude: 10, longitude: 106, accuracy: 10 })
-  await mockApi(page, { ...table, joinRequired: true }, { ...session, status: "SERVING" })
-  await page.goto("/table/QR-B1-T1")
+  await mockApi(page, guestTable, { ...session, branchId: 5, status: "SERVING" })
+  await page.route(`**/tables/branch/5/qr/${qrCode}`, (route) =>
+    route.fulfill({ json: { data: { id: guestTable.tableId } } }),
+  )
+  await page.goto(`/table/${qrCode}`)
   await page.getByRole("button", { name: "Đúng bàn, tiếp tục" }).click()
   await expect(page).toHaveURL(/menu/)
+  await expect(page.getByRole("heading", { name: "Beo Korean · VN Quận 1" })).toBeVisible()
+
+  guestTable.branchName = "VN Nguyễn Huệ"
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Beo Korean · VN Nguyễn Huệ" })).toBeVisible()
+  expect(menuBranches).toEqual(["5", "5"])
 })
 
 test("restores the unsent cart after reload until it expires or the table session changes", async ({

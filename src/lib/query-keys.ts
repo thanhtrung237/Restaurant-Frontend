@@ -74,6 +74,8 @@ export const qk = {
       ["tables", "branch", branchId, status ?? null] as const,
     byArea: (areaId: number) => ["tables", "area", areaId] as const,
     byQrCode: (branchId: number, qrCode: string) => ["tables", "qr", branchId, qrCode] as const,
+    guestByQrCode: (branchId?: number, qrCode?: string) =>
+      ["tables", "guest-qr", branchId, qrCode] as const,
   },
   tableSessions: {
     all: ["table-sessions"] as const,

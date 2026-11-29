@@ -3,10 +3,11 @@ import { useNavigate, useParams, generatePath } from "react-router-dom"
 import { ChevronLeft, ReceiptText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Divider } from "@/components/ui/divider"
-import { useToast } from "@/hooks/use-toast"
 import { CUSTOMER_PATHS } from "@/app/router/paths"
 import { useGoBack } from "@/hooks/use-go-back"
 import { useOrderDetailsBySession } from "@/features/customer/api"
+import { getGuestVenueName, useGuestTable } from "@/features/customer/api/guest-access.api"
+import { useCallTableStaff } from "@/features/customer/hooks/use-call-table-staff"
 import { useCustomerSessionStore } from "@/features/customer/store/session.store"
 import { formatVnd } from "@/features/customer/lib/pricing"
 import { isBillableDetail, getCancelInfo } from "@/lib/order-detail-billing"
@@ -48,10 +49,11 @@ export default function InvoicePage() {
   // Fallback cho nút "Quay lại": mở thẳng màn này (link/bookmark/F5) thì về Thực đơn của
   // đúng bàn, chứ không rơi ra ngoài ứng dụng.
   const goBack = useGoBack(generatePath(CUSTOMER_PATHS.MENU, { qrCode: qrCode ?? "" }))
-  const { toast } = useToast()
+  const { callStaff, canCallStaff, isCallingStaff } = useCallTableStaff(qrCode)
 
-  const tableSession = useCustomerSessionStore((s) => s.tableSession)
-  const tableName = tableSession?.tableName || "Bàn"
+  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
+  const { data: tableInfo } = useGuestTable(tableSession?.branchId, qrCode)
+  const tableName = tableInfo?.tableName || tableSession?.tableName || "Bàn"
   const tableSessionId = tableSession?.id
 
   // Lấy bill từ BE (invoice nếu có, preview nếu chưa có), polling mỗi 3 giây để đồng bộ tự động với thu ngân
@@ -118,15 +120,6 @@ export default function InvoicePage() {
     return date.toLocaleDateString("vi-VN")
   }, [tableSession?.openedAt])
 
-  function handleCallStaffForCash() {
-    // TODO(api): POST /api/table-sessions/:id/call-staff { reason: "CASH_PAYMENT" } khi có backend
-    toast({
-      title: "Đã gọi nhân viên",
-      description: `${tableName} · Nhân viên sẽ đến thu tiền mặt trong giây lát.`,
-      variant: "info",
-    })
-  }
-
   // Chỉ xoay khi chưa có GÌ để hiện. Có món rồi thì hiện tạm tính ngay, dù hoá đơn chưa về.
   if (billLoading && orderDetailsLoading) {
     return (
@@ -162,7 +155,9 @@ export default function InvoicePage() {
         <div className="mx-auto w-full max-w-2xl space-y-3">
           {/* ---- Thẻ thông tin phiên ---- */}
           <div className="rounded-card border border-border-default bg-surface-card px-5 py-4 text-center shadow-xs">
-            <p className="text-base font-bold text-text-primary">Nhà hàng Phở Việt</p>
+            <p className="text-base font-bold text-text-primary">
+              {getGuestVenueName(tableInfo) || "Hóa đơn tại bàn"}
+            </p>
             <p className="mt-0.5 text-xs text-text-tertiary">
               {tableName} · Phiên #{tableSession?.id ?? "—"} · {sessionDateLabel}
             </p>
@@ -321,13 +316,20 @@ export default function InvoicePage() {
           >
             Thanh toán chuyển khoản (QR)
           </Button>
-          <button
-            type="button"
-            onClick={handleCallStaffForCash}
-            className="w-full text-center text-sm font-medium text-text-tertiary underline-offset-2 hover:text-text-secondary hover:underline"
-          >
-            Hoặc gọi nhân viên thu tiền mặt
-          </button>
+          {canCallStaff ? (
+            <button
+              type="button"
+              onClick={callStaff}
+              disabled={isCallingStaff}
+              className="w-full text-center text-sm font-medium text-text-tertiary underline-offset-2 hover:text-text-secondary hover:underline disabled:opacity-60"
+            >
+              {isCallingStaff ? "Đang gửi yêu cầu..." : "Hoặc gọi nhân viên thu tiền mặt"}
+            </button>
+          ) : (
+            <p className="text-center text-sm text-text-tertiary">
+              Nếu thanh toán tiền mặt, vui lòng liên hệ trực tiếp với nhân viên.
+            </p>
+          )}
         </div>
       </div>
     </div>

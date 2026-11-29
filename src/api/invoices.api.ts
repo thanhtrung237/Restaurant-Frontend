@@ -98,6 +98,7 @@ export function useInvoiceBySession(
       number | ((query: { state: { data: Invoice | null | undefined } }) => number | false)
     enabled?: boolean
     retry?: boolean | number
+    staleTime?: number
   },
 ) {
   return useQuery({
@@ -106,6 +107,7 @@ export function useInvoiceBySession(
     enabled: options?.enabled !== false && typeof tableSessionId === "number",
     refetchInterval: options?.refetchInterval,
     retry: options?.retry,
+    staleTime: options?.staleTime,
   })
 }
 export function useInvoicesByBranch(branchId?: number, status?: InvoiceStatus) {

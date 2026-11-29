@@ -2,9 +2,8 @@ import * as React from "react"
 import { useNavigate, useParams, generatePath } from "react-router-dom"
 import { AlertCircle, RefreshCw, Phone } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { useToast } from "@/hooks/use-toast"
 import { CUSTOMER_PATHS } from "@/app/router/paths"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
+import { useCallTableStaff } from "@/features/customer/hooks/use-call-table-staff"
 import { useCustomerPaymentStore } from "@/features/customer/store/payment.store"
 import { formatVnd } from "@/features/customer/lib/pricing"
 
@@ -21,10 +20,7 @@ import { formatVnd } from "@/features/customer/lib/pricing"
 export default function PaymentFailedPage() {
   const navigate = useNavigate()
   const { qrCode } = useParams<{ qrCode: string }>()
-  const { toast } = useToast()
-
-  const tableSession = useCustomerSessionStore((s) => s.tableSession)
-  const tableName = tableSession?.tableName || "Bàn"
+  const { callStaff, canCallStaff, isCallingStaff } = useCallTableStaff(qrCode)
 
   const paymentAmount = useCustomerPaymentStore((s) => s.amount)
   const resetPayment = useCustomerPaymentStore((s) => s.reset)
@@ -74,14 +70,6 @@ export default function PaymentFailedPage() {
     // Quay lại hóa đơn để chọn phương thức thanh toán khác
     resetPayment()
     navigate(generatePath(CUSTOMER_PATHS.INVOICE, { qrCode: qrCode ?? "" }))
-  }
-
-  function handleCallStaff() {
-    toast({
-      title: "Đã gọi nhân viên",
-      description: `${tableName} · Nhân viên sẽ đến hỗ trợ thanh toán ngay.`,
-      variant: "info",
-    })
   }
 
   return (
@@ -146,16 +134,23 @@ export default function PaymentFailedPage() {
             <span>Thử lại</span>
           </Button>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            onClick={handleCallStaff}
-            className="flex h-[52px] w-full items-center justify-center gap-2"
-          >
-            <Phone className="size-4.5" />
-            <span>Gọi nhân viên hỗ trợ</span>
-          </Button>
+          {canCallStaff ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              onClick={callStaff}
+              disabled={isCallingStaff}
+              className="flex h-[52px] w-full items-center justify-center gap-2"
+            >
+              <Phone className="size-4.5" />
+              <span>{isCallingStaff ? "Đang gửi yêu cầu..." : "Gọi nhân viên hỗ trợ"}</span>
+            </Button>
+          ) : (
+            <p className="text-center text-sm text-text-tertiary">
+              Vui lòng liên hệ trực tiếp với nhân viên để được hỗ trợ.
+            </p>
+          )}
 
           <button
             type="button"

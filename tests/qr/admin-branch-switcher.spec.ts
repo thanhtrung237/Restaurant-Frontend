@@ -386,12 +386,24 @@ test("restaurant admin can update branch opening and closing times", async ({ pa
   const save = page.getByRole("button", { name: "Lưu thay đổi", exact: true }).first()
   await expect(opening).toHaveValue("")
   await expect(closing).toHaveValue("")
-  await opening.fill("09:30")
+  await opening.fill("2500")
+  await opening.press("Tab")
+  await expect(opening).toHaveAttribute("aria-invalid", "true")
+  await expect(save).toBeDisabled()
+  await opening.fill("0930")
+  await expect(opening).toHaveValue("09:30")
   await save.click()
   await expect(
     page.getByText("Vui lòng nhập đủ giờ mở cửa và giờ đóng cửa.", { exact: true }),
   ).toBeVisible()
-  await closing.fill("01:15")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole("button", { name: "Chọn nhanh giờ đóng cửa" }).click()
+  const quickTimes = page.getByRole("dialog", { name: "Chọn nhanh giờ đóng cửa" })
+  await quickTimes.getByRole("button", { name: "01:00", exact: true }).click()
+  await expect(quickTimes).toBeHidden()
+  await expect(closing).toHaveValue("01:00")
+  await closing.fill("1:15")
+  await expect(closing).toHaveValue("01:15")
   await save.click()
   await expect(
     page.getByText("Đã lưu cấu hình quản lý cho Chi nhánh Quận 1.", { exact: true }),

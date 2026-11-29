@@ -1,4 +1,5 @@
 import * as React from "react"
+import { getBranchIdFromTableQr } from "@/features/customer/lib/table-qr"
 import { reportPaymentQrOpened } from "@/api/invoices.api"
 import { useNavigate, useParams, generatePath } from "react-router-dom"
 import { Bell, AlertTriangle } from "lucide-react"
@@ -46,12 +47,10 @@ export default function PaymentQrPage() {
   const { qrCode } = useParams<{ qrCode: string }>()
   const { toast } = useToast()
 
-  const tableSession = useCustomerSessionStore((s) => s.tableSession)
+  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
   const setSession = useCustomerSessionStore((s) => s.setSession)
 
-  // Trích xuất branchId từ qrCode (hỗ trợ "QR-B1-T01", "QR B1 T01", "B1-T01",...)
-  const branchMatch = qrCode ? qrCode.match(/(?:QR[-_\s]*)?B(\d+)/i) : null
-  const branchId = branchMatch ? Number(branchMatch[1]) : 1
+  const branchId = tableSession?.branchId ?? getBranchIdFromTableQr(qrCode)
 
   const { data: tableByQr } = useTableByQrCode(branchId, qrCode)
 

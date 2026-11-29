@@ -1,7 +1,9 @@
 import * as React from "react"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
 import { Check, Home } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useInvoiceBySession } from "@/api/invoices.api"
+import { formatInvoiceDateTime } from "@/features/shared/invoices/invoice-filters"
 import { useCustomerSessionStore } from "@/features/customer/store/session.store"
 import { useCustomerPaymentStore } from "@/features/customer/store/payment.store"
 import { formatVnd } from "@/features/customer/lib/pricing"
@@ -17,9 +19,18 @@ import { formatVnd } from "@/features/customer/lib/pricing"
  */
 export default function PaymentSuccessPage() {
   const navigate = useNavigate()
-
-  const tableSession = useCustomerSessionStore((s) => s.tableSession)
+  const { qrCode } = useParams<{ qrCode: string }>()
+  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
   const tableName = tableSession?.tableName || "Bàn"
+  const { data: invoice } = useInvoiceBySession(tableSession?.id, { staleTime: 0 })
+  const isSettled = invoice?.status === "PAID" || invoice?.status === "ISSUED"
+  // paidAt uses the backend's ISO local date-time, so the latest value sorts last.
+  const paidAt = isSettled
+    ? invoice.payments?.reduce<string | undefined>((latest, payment) => {
+        return payment.paidAt && (!latest || payment.paidAt > latest) ? payment.paidAt : latest
+      }, undefined)
+    : undefined
+  const paidAtLabel = formatInvoiceDateTime(paidAt)
 
   const paymentAmount = useCustomerPaymentStore((s) => s.amount)
   const paymentMethod = useCustomerPaymentStore((s) => s.method)
@@ -90,8 +101,7 @@ export default function PaymentSuccessPage() {
           <div className="mt-6 animate-in fade-in duration-500 delay-400">
             <p className="text-base font-semibold text-text-primary">Cảm ơn quý khách!</p>
             <p className="mt-1.5 max-w-[320px] text-sm leading-relaxed text-text-secondary">
-              Hóa đơn điện tử đã được gửi đến số điện thoại của quý khách. Hẹn gặp lại quý khách lần
-              sau!
+              Hẹn gặp lại quý khách lần sau!
             </p>
           </div>
 
@@ -105,14 +115,7 @@ export default function PaymentSuccessPage() {
                 {tableName} · Phiên #{tableSession?.id ?? "—"}
               </p>
               <p className="mt-0.5 text-xs text-text-tertiary">
-                Đã hoàn tất ·{" "}
-                {new Date().toLocaleString("vi-VN", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  day: "2-digit",
-                  month: "2-digit",
-                  year: "numeric",
-                })}
+                Đã hoàn tất{paidAtLabel !== "—" && ` · ${paidAtLabel}`}
               </p>
             </div>
           </div>

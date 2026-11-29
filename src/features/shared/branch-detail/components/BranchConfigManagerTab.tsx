@@ -16,6 +16,7 @@ const NO_BANK_VALUE = "__none__"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/hooks/use-toast"
 import type { BranchConfigData } from "../types"
+import { BranchTimeField } from "./BranchTimeField"
 // Dùng chung: Quản lý chi nhánh (trang "Cấu hình" riêng, sửa chi nhánh mình) &
 // Quản trị nhà hàng (nút "Cấu hình chi nhánh" trên trang chi tiết chi nhánh, sửa 1 chi nhánh bất kỳ).
 
@@ -36,6 +37,16 @@ interface BranchConfigManagerTabProps {
   isSaving?: boolean
 }
 
+const OPENING_QUICK_TIMES = ["06:00", "07:00", "08:00", "09:00", "10:00", "11:00"]
+const CLOSING_QUICK_TIMES = ["20:00", "21:00", "22:00", "23:00", "00:00", "01:00"]
+const BUSINESS_DAY_QUICK_TIMES = ["00:00", "04:00", "05:00", "06:00", "07:00", "08:00"]
+
+function getClockTimeError(value: string) {
+  if (value && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+    return "Nhập giờ từ 00:00 đến 23:59 theo định dạng HH:mm."
+  }
+}
+
 /**
  * Cấu hình Quản lý chi nhánh — Nhóm 1 (FR-BRN-02)
  * Nguồn: QuanLy/Cấu hình · Chi nhánh.png
@@ -45,7 +56,7 @@ export const BranchConfigManagerTab: React.FC<BranchConfigManagerTabProps> = ({
   onConfigChange,
   loadedBankName = "",
   canEditBankAccount,
-  selectedBranch = "Chi nhánh Quận 1",
+  selectedBranch = "chi nhánh",
   onSave,
   isSaving = false,
 }) => {
@@ -57,12 +68,9 @@ export const BranchConfigManagerTab: React.FC<BranchConfigManagerTabProps> = ({
       ? "Số tài khoản chỉ được chứa chữ số."
       : undefined
 
-  // Giờ bắt đầu ngày kinh doanh phải đúng HH:mm (00:00–23:59).
-  const businessDayStartError =
-    config.businessDayStartTime &&
-    !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(config.businessDayStartTime)
-      ? "Giờ bắt đầu ngày kinh doanh phải theo định dạng HH:mm."
-      : undefined
+  const openingTimeError = getClockTimeError(config.openingTime)
+  const closingTimeError = getClockTimeError(config.closingTime)
+  const businessDayStartError = getClockTimeError(config.businessDayStartTime)
 
   // Ngân hàng và số tài khoản đi theo cặp — thiếu một nửa thì QR không sinh được.
   const bankPairError =
@@ -70,7 +78,12 @@ export const BranchConfigManagerTab: React.FC<BranchConfigManagerTabProps> = ({
       ? "Cần nhập ĐỦ cả ngân hàng và số tài khoản thì mới sinh được mã QR."
       : undefined
 
-  const hasError = Boolean(bankAccountError || businessDayStartError || bankPairError)
+  const validationError =
+    openingTimeError ??
+    closingTimeError ??
+    businessDayStartError ??
+    bankAccountError ??
+    bankPairError
 
   /**
    * Giá trị ngân hàng SERVER đang trả về mà không nằm trong 13 mã `BANK_OPTIONS`
@@ -89,10 +102,10 @@ export const BranchConfigManagerTab: React.FC<BranchConfigManagerTabProps> = ({
   const isLegacyBankSelected = Boolean(legacyBankName) && config.bankName === legacyBankName
 
   const handleSaveClick = () => {
-    if (hasError) {
+    if (validationError) {
       toast({
         title: "Chưa lưu được",
-        description: bankAccountError ?? businessDayStartError ?? bankPairError ?? "",
+        description: validationError,
         variant: "danger",
       })
       return
@@ -124,43 +137,39 @@ export const BranchConfigManagerTab: React.FC<BranchConfigManagerTabProps> = ({
 
         <CardContent className="p-6 pt-0 space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField label="Giờ mở cửa" htmlFor="branch-opening-time">
-              <Input
-                id="branch-opening-time"
-                type="time"
-                value={config.openingTime}
-                disabled={isSaving}
-                onChange={(e) => onConfigChange({ ...config, openingTime: e.target.value })}
-              />
-            </FormField>
-            <FormField label="Giờ đóng cửa" htmlFor="branch-closing-time">
-              <Input
-                id="branch-closing-time"
-                type="time"
-                value={config.closingTime}
-                disabled={isSaving}
-                onChange={(e) => onConfigChange({ ...config, closingTime: e.target.value })}
-              />
-            </FormField>
-          </div>
-
-          {/* Giờ bắt đầu ngày kinh doanh (BR-06) — FR-BRN-02 Nhóm 1 */}
-          <FormField
-            label="Giờ bắt đầu ngày kinh doanh"
-            htmlFor="branch-business-day-start"
-            error={businessDayStartError}
-          >
-            <Input
-              id="branch-business-day-start"
-              type="time"
-              value={config.businessDayStartTime}
-              onChange={(e) => onConfigChange({ ...config, businessDayStartTime: e.target.value })}
-              placeholder="06:00"
+            <BranchTimeField
+              id="branch-opening-time"
+              label="Giờ mở cửa"
+              value={config.openingTime}
+              quickTimes={OPENING_QUICK_TIMES}
+              disabled={isSaving}
+              error={openingTimeError}
+              onChange={(openingTime) => onConfigChange({ ...config, openingTime })}
             />
-            <p className="mt-1.5 text-xs text-text-tertiary">
-              Mốc cắt doanh thu theo ngày. Định dạng HH:mm. Để trống để xóa.
-            </p>
-          </FormField>
+            <BranchTimeField
+              id="branch-closing-time"
+              label="Giờ đóng cửa"
+              value={config.closingTime}
+              quickTimes={CLOSING_QUICK_TIMES}
+              disabled={isSaving}
+              error={closingTimeError}
+              onChange={(closingTime) => onConfigChange({ ...config, closingTime })}
+            />
+          </div>
+          <p className="text-xs text-text-tertiary">
+            Gõ 0930 để nhập 09:30 hoặc bấm biểu tượng đồng hồ để chọn nhanh.
+          </p>
+
+          <BranchTimeField
+            id="branch-business-day-start"
+            label="Giờ bắt đầu ngày kinh doanh"
+            value={config.businessDayStartTime}
+            quickTimes={BUSINESS_DAY_QUICK_TIMES}
+            disabled={isSaving}
+            error={businessDayStartError}
+            helperText="Mốc chốt doanh thu theo ngày. Để trống để xóa."
+            onChange={(businessDayStartTime) => onConfigChange({ ...config, businessDayStartTime })}
+          />
         </CardContent>
       </Card>
 
@@ -311,7 +320,7 @@ export const BranchConfigManagerTab: React.FC<BranchConfigManagerTabProps> = ({
           <Button
             type="button"
             onClick={handleSaveClick}
-            disabled={isSaving || hasError}
+            disabled={isSaving || Boolean(validationError)}
             className="h-11 px-6 rounded-xl font-semibold bg-brand-primary text-text-on-brand hover:bg-brand-primary-hover shadow-2xs cursor-pointer"
           >
             {isSaving ? "Đang lưu..." : "Lưu thay đổi"}

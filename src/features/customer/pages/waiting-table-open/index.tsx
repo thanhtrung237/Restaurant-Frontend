@@ -1,6 +1,6 @@
 import * as React from "react"
 import { useNavigate, useParams, useLocation, generatePath } from "react-router-dom"
-import { Clock, List, TriangleAlert } from "lucide-react"
+import { Clock, List, Store, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CUSTOMER_PATHS } from "@/app/router/paths"
 import { useGoBack } from "@/hooks/use-go-back"
@@ -9,6 +9,7 @@ import {
   syncCustomerSessionWithBackend,
 } from "@/features/customer/store/session.store"
 import { useTableSession } from "@/features/customer/api"
+import { getGuestVenueName, useGuestTable } from "@/features/customer/api/guest-access.api"
 
 const POLL_INTERVAL_MS = 1000 // Poll mỗi 1 giây để chuyển trang ngay lập tức khi phục vụ mở bàn
 
@@ -34,7 +35,7 @@ export default function WaitingTableOpenPage() {
   const goBack = useGoBack(generatePath(CUSTOMER_PATHS.TABLE_OPEN_QR, { qrCode: qrCode ?? "" }))
   const location = useLocation()
   const setSession = useCustomerSessionStore((s) => s.setSession)
-  const storeSession = useCustomerSessionStore((s) => s.tableSession)
+  const storeSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
 
   const state = (location.state ?? {}) as LocationState
   const [activeSessionId, setActiveSessionId] = React.useState<number | undefined>(
@@ -86,6 +87,7 @@ export default function WaitingTableOpenPage() {
     isLoading,
     error,
   } = useTableSession(activeSessionId, { refetchInterval: POLL_INTERVAL_MS })
+  const { data: tableInfo } = useGuestTable(session?.branchId ?? storeSession?.branchId, qrCode)
 
   // Khi session chuyển sang SERVING, lưu vào store và navigate sang menu
   React.useEffect(() => {
@@ -135,11 +137,7 @@ export default function WaitingTableOpenPage() {
   }
 
   const sessionId = session?.id ?? activeSessionId
-  const restaurantDisplayName = "Phở Việt"
-  const branchDisplayName =
-    session?.tableName || tableName
-      ? `${(session?.tableName || tableName).split(" ")[0]} - Chi nhánh`
-      : "Chi nhánh chính"
+  const displayTableName = tableInfo?.tableName || tableName
 
   return (
     <div className="flex min-h-dvh flex-1 flex-col justify-between bg-white w-full">
@@ -164,8 +162,8 @@ export default function WaitingTableOpenPage() {
 
           {/* Mô tả chi tiết */}
           <p className="mt-2.5 max-w-[280px] text-xs leading-relaxed text-text-tertiary sm:text-[13px]">
-            Bạn đã quét mã QR của {tableName}. Nhân viên sẽ mở bàn trong giây lát để bạn bắt đầu gọi
-            món.
+            Bạn đã quét mã QR của {displayTableName}. Nhân viên sẽ mở bàn trong giây lát để bạn bắt
+            đầu gọi món.
           </p>
 
           {/* 3 chấm trạng thái đang tải */}
@@ -187,14 +185,14 @@ export default function WaitingTableOpenPage() {
           {/* Thẻ thông tin phiên bàn */}
           <div className="mt-6 flex w-full items-center gap-3.5 rounded-[16px] bg-[#F8F9FA] p-3.5">
             <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-primary-subtle">
-              <span className="text-lg font-bold text-brand-primary">P</span>
+              <Store aria-hidden="true" className="size-5 text-brand-primary" />
             </div>
             <div className="flex flex-col text-left">
               <span className="text-sm font-bold leading-tight text-text-primary">
-                {restaurantDisplayName} · {branchDisplayName}
+                {getGuestVenueName(tableInfo) || "Thông tin bàn"}
               </span>
               <span className="mt-1 text-xs text-text-tertiary font-normal">
-                {tableName} · {guestCount !== "—" ? `${guestCount} khách · ` : ""}Mã phiên #
+                {displayTableName} · {guestCount !== "—" ? `${guestCount} khách · ` : ""}Mã phiên #
                 {sessionId}
               </span>
             </div>

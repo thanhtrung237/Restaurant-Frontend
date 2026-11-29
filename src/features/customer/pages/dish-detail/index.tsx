@@ -49,11 +49,11 @@ export default function DishDetailPage() {
   // viên xác nhận mở bàn — chặn ở đây để không lọt qua đường vòng này.
   // QD-09: phien da yeu cau tinh tien -> khoa goi them mon (nguon: trang thai phien o BE)
   const billLocked = useBillLocked()
-  const tableSession = useCustomerSessionStore((s) => s.tableSession)
+  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
   const isTableOpenConfirmed = tableSession?.status === "SERVING"
 
   const branchId = tableSession?.branchId
-  const { data: menuItems = [] } = useBranchMenu(branchId ?? 1)
+  const { data: menuItems = [] } = useBranchMenu(branchId)
   const { data: activePromotions = [] } = useActivePromotionsByBranch(branchId)
 
   const branchMenuItem = React.useMemo(

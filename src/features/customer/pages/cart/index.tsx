@@ -61,7 +61,7 @@ export default function CartPage() {
   const goBack = useGoBack(generatePath(CUSTOMER_PATHS.MENU, { qrCode: qrCode ?? "" }))
   const { toast } = useToast()
 
-  const tableSession = useCustomerSessionStore((s) => s.tableSession)
+  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
   const tableName = tableSession?.tableName || "Bàn"
 
   const items = useCustomerCartStore((s) => s.items)
@@ -91,7 +91,7 @@ export default function CartPage() {
     [items, outOfStockDishIds],
   )
 
-  const { data: menuItems = [] } = useBranchMenu(branchId ?? 1)
+  const { data: menuItems = [] } = useBranchMenu(branchId)
   const { data: activePromotions = [] } = useActivePromotionsByBranch(branchId)
 
   // Đánh giá khuyến mãi cấp MÓN cho từng dòng trong giỏ (dùng chung hàm evaluateItemPromotion với menu)

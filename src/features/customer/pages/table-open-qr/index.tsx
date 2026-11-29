@@ -13,6 +13,7 @@ import {
   type GuestTableInfo,
 } from "@/features/customer/api/guest-access.api"
 import { requestGuestLocation } from "@/features/customer/lib/geolocation"
+import { getBranchIdFromTableQr } from "@/features/customer/lib/table-qr"
 import type { TableSession } from "@/types/models"
 
 function TableOpenQrForm({ qrCode }: { qrCode: string }) {
@@ -45,10 +46,10 @@ function TableOpenQrForm({ qrCode }: { qrCode: string }) {
   React.useEffect(() => {
     let cancelled = false
     async function load() {
-      const branchMatch = qrCode.match(/(?:QR-)?B(\d+)/i)
-      if (!branchMatch)
+      const branchId = getBranchIdFromTableQr(qrCode)
+      if (branchId == null)
         throw new Error("Mã QR thiếu chi nhánh. Vui lòng nhờ nhân viên cấp lại mã QR.")
-      const info = await getGuestTable(Number(branchMatch[1]), qrCode)
+      const info = await getGuestTable(branchId, qrCode)
       if (cancelled) return
       setTable(info)
       const credential = getGuestCredential()

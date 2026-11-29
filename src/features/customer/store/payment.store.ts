@@ -12,8 +12,6 @@ interface CustomerPaymentState {
    * orders.store nữa (tránh trường hợp orders.store đổi giữa chừng làm lệch số đã hiển thị QR). */
   amount: number | null
   method: PaymentMethod | null
-  /** Nhãn giờ:phút lúc thanh toán thành công, hiển thị ở Thanh toán thành công */
-  paidAtLabel: string | null
 
   /** Bắt đầu 1 lượt thanh toán mới (vào Thanh toán QR) — sinh số hoá đơn + chốt số tiền */
   startPayment: (payload: { amount: number }) => string
@@ -33,11 +31,10 @@ export const useCustomerPaymentStore = create<CustomerPaymentState>((set) => ({
   status: null,
   amount: null,
   method: null,
-  paidAtLabel: null,
 
   startPayment: ({ amount }) => {
     const invoiceNumber = genInvoiceNumber()
-    set({ invoiceNumber, amount, status: "PENDING", method: null, paidAtLabel: null })
+    set({ invoiceNumber, amount, status: "PENDING", method: null })
     return invoiceNumber
   },
 
@@ -45,11 +42,9 @@ export const useCustomerPaymentStore = create<CustomerPaymentState>((set) => ({
     set({
       status: "PAID",
       method,
-      paidAtLabel: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
     }),
 
   markFailed: () => set({ status: "FAILED" }),
 
-  reset: () =>
-    set({ invoiceNumber: null, status: null, amount: null, method: null, paidAtLabel: null }),
+  reset: () => set({ invoiceNumber: null, status: null, amount: null, method: null }),
 }))

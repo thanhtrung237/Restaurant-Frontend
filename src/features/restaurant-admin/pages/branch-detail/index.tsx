@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from "react-router-dom"
+import { Navigate, useNavigate, useParams } from "react-router-dom"
 import { BranchDetailPage as SharedBranchDetailPage } from "@/features/shared/branch-detail/BranchDetailPage"
 import { RESTAURANT_ADMIN_PATHS } from "@/app/router/paths"
 
@@ -11,7 +11,15 @@ import { RESTAURANT_ADMIN_PATHS } from "@/app/router/paths"
 export default function BranchDetailPage() {
   const { branchId } = useParams<{ branchId: string }>()
   const navigate = useNavigate()
-  const currentBranchId = Number(branchId) || 1
+  const currentBranchId = Number(branchId)
+  if (
+    !branchId ||
+    !/^\d+$/.test(branchId) ||
+    !Number.isSafeInteger(currentBranchId) ||
+    currentBranchId <= 0
+  ) {
+    return <Navigate to={RESTAURANT_ADMIN_PATHS.BRANCH} replace />
+  }
 
   const handleConfigBranch = () => {
     navigate(`${RESTAURANT_ADMIN_PATHS.BRANCH}/${currentBranchId}/settings`)

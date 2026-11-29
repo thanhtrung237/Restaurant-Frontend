@@ -1,3 +1,5 @@
+import { Navigate } from "react-router-dom"
+import { FORBIDDEN_PATH } from "@/app/router/post-login-target"
 import { useAuthStore } from "@/stores/auth.store"
 import { BranchConfigPage as SharedBranchConfigPage } from "@/features/shared/branch-detail/BranchConfigPage"
 
@@ -8,7 +10,10 @@ import { BranchConfigPage as SharedBranchConfigPage } from "@/features/shared/br
  * Component dùng chung: @/features/shared/branch-detail
  */
 export default function BranchConfigPage() {
-  const branchId = useAuthStore((s) => s.branchId) || 1
+  const branchId = useAuthStore((s) => s.branchId)
+  if (branchId == null || !Number.isSafeInteger(branchId) || branchId <= 0) {
+    return <Navigate to={FORBIDDEN_PATH} replace />
+  }
 
   return <SharedBranchConfigPage branchId={branchId} />
 }

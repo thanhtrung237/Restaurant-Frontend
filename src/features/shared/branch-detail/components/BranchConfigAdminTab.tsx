@@ -24,7 +24,7 @@ interface BranchConfigAdminTabProps {
 export const BranchConfigAdminTab: React.FC<BranchConfigAdminTabProps> = ({
   config,
   onConfigChange,
-  selectedBranch = "Chi nhánh Quận 1",
+  selectedBranch = "chi nhánh",
   onSave,
   isSaving = false,
   readOnly = false,
