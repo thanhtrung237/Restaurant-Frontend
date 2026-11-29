@@ -1,16 +1,18 @@
 import { AlertCircle } from "lucide-react"
-import { BranchRevenueBarChart } from "./BranchRevenueBarChart"
+import { RevenueBarChart } from "./RevenueBarChart"
 import { BranchComparisonTable } from "./BranchComparisonTable"
 import { useBranchComparison } from "@/api/reports.api"
 import type { BranchComparisonItem } from "../types"
+import { BRANCH_COMPARE_METRICS, type BranchCompareMetric } from "../branch-metrics"
 
 interface BranchCompareTabProps {
   restaurantId: number
   from: string
   to: string
+  metric: BranchCompareMetric
 }
 
-export function BranchCompareTab({ restaurantId, from, to }: BranchCompareTabProps) {
+export function BranchCompareTab({ restaurantId, from, to, metric }: BranchCompareTabProps) {
   const { data, isLoading, error } = useBranchComparison({
     restaurantId,
     from,
@@ -45,32 +47,40 @@ export function BranchCompareTab({ restaurantId, from, to }: BranchCompareTabPro
   }
 
   const avgRevenue = parseFloat(data.avgRevenue)
+  const metricDetails = BRANCH_COMPARE_METRICS[metric]
+  const rankedBranches = data.branches
+    .map((branch) => {
+      const revenue = Number(branch.totalRevenue)
+      const values = { revenue, orders: branch.totalInvoices, cancelRate: branch.totalCancelRate }
+      return { branch, revenue, value: values[metric] }
+    })
+    .sort((a, b) => b.value - a.value || a.branch.rank - b.branch.rank)
 
-  // Map branches to BranchComparisonItem[] for chart and table
-  const branchComparisonData: BranchComparisonItem[] = data.branches.map((branch) => {
-    const branchRevenue = parseFloat(branch.totalRevenue)
-    const branchAvgInvoiceValue = parseFloat(branch.avgInvoiceValue)
+  const branchComparisonData: BranchComparisonItem[] = rankedBranches.map(
+    ({ branch, revenue }, index) => {
+      const branchAvgInvoiceValue = parseFloat(branch.avgInvoiceValue)
 
-    // Compute vsAverage client-side
-    const vsAveragePercent = avgRevenue > 0 ? ((branchRevenue - avgRevenue) / avgRevenue) * 100 : 0
+      // Compute vsAverage client-side
+      const vsAveragePercent = avgRevenue > 0 ? ((revenue - avgRevenue) / avgRevenue) * 100 : 0
 
-    return {
-      rank: branch.rank,
-      branchName: branch.branchName,
-      shortName: branch.branchName.replace("Chi nhánh ", "").trim(),
-      revenue: branchRevenue,
-      orderCount: branch.totalInvoices,
-      averagePerOrder: branchAvgInvoiceValue,
-      cancelRate: `${branch.totalCancelRate.toFixed(1)}%`,
-      cancelByRestaurantCount: branch.cancelByRestaurantCount,
-      cancelByCustomerCount: branch.cancelByCustomerCount,
-      isCancelRateHigh: branch.totalCancelRate > data.avgCancelRate * 1.5,
-      vsAverage: {
-        value: `${Math.abs(vsAveragePercent).toFixed(1)}%`,
-        direction: vsAveragePercent >= 0 ? "up" : "down",
-      },
-    }
-  })
+      return {
+        branchId: branch.branchId,
+        rank: index + 1,
+        branchName: branch.branchName,
+        revenue,
+        orderCount: branch.totalInvoices,
+        averagePerOrder: branchAvgInvoiceValue,
+        cancelRate: `${branch.totalCancelRate.toFixed(1)}%`,
+        cancelByRestaurantCount: branch.cancelByRestaurantCount,
+        cancelByCustomerCount: branch.cancelByCustomerCount,
+        isCancelRateHigh: branch.totalCancelRate > data.avgCancelRate * 1.5,
+        vsAverage: {
+          value: `${Math.abs(vsAveragePercent).toFixed(1)}%`,
+          direction: vsAveragePercent >= 0 ? "up" : "down",
+        },
+      }
+    },
+  )
 
   // Find first branch with anomaly for warning box
   const anomalyBranch = data.branches.find((branch) => branch.hasAnomaly)
@@ -87,8 +97,21 @@ export function BranchCompareTab({ restaurantId, from, to }: BranchCompareTabPro
         </div>
       )}
 
-      {/* Bar Chart: Doanh thu theo chi nhánh */}
-      <BranchRevenueBarChart data={branchComparisonData} />
+      <RevenueBarChart
+        data={rankedBranches.map(({ branch, value }) => ({
+          day: branch.branchName.replace("Chi nhánh ", "").trim(),
+          fullDay: branch.branchName,
+          revenue: value,
+        }))}
+        title={metricDetails.title}
+        valueLabel={metricDetails.valueLabel}
+        formatValue={(value) => `${value.toLocaleString("vi-VN")}${metricDetails.suffix}`}
+        emptyMessage={
+          rankedBranches.length ? metricDetails.emptyMessage : "Chưa có dữ liệu chi nhánh"
+        }
+        maxBarSize={84}
+        allowLine={false}
+      />
 
       {/* Comparison Table: Bảng so sánh chi tiết các chi nhánh */}
       <BranchComparisonTable data={branchComparisonData} />

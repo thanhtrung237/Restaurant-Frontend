@@ -17,7 +17,7 @@ export function BranchComparisonTable({ data }: BranchComparisonTableProps) {
               <th className="pb-3 font-semibold">SỐ HĐ</th>
               <th className="pb-3 font-semibold">TB/HĐ</th>
               <th className="pb-3 font-semibold">TỶ LỆ HỦY</th>
-              <th className="pb-3 pr-1 text-right font-semibold">SO VỚI TB</th>
+              <th className="pb-3 pr-1 text-right font-semibold">DOANH THU SO VỚI TB</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-default/50">
@@ -26,7 +26,7 @@ export function BranchComparisonTable({ data }: BranchComparisonTableProps) {
               const isDanger = item.isCancelRateHigh
 
               return (
-                <tr key={item.rank} className="transition-colors hover:bg-surface-page/50">
+                <tr key={item.branchId} className="transition-colors hover:bg-surface-page/50">
                   {/* Cột Chi nhánh */}
                   <td className="py-4 pl-1">
                     <div className="flex items-center gap-3">

@@ -321,3 +321,85 @@ test("branch managers can save operational settings with bank fields disabled", 
   await page.getByRole("button", { name: "Nhật ký hoạt động", exact: true }).click()
   await expect(page).toHaveURL("/branch-manager/audit-log")
 })
+
+test("restaurant admin can update branch opening and closing times", async ({ page }) => {
+  await page.route("https://fonts.googleapis.com/**", (route) => route.abort())
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "pho-viet-auth",
+      JSON.stringify({
+        version: 1,
+        state: {
+          role: "RESTAURANT_ADMIN",
+          branchId: null,
+          assignmentId: 7,
+          account: { id: 1, restaurantId: 1, fullName: "Quản trị test" },
+        },
+      }),
+    )
+  })
+  const branch = { id: 10, restaurantId: 1, name: "Chi nhánh Quận 1", status: "ACTIVE" }
+  let hours = { openingTime: "", closingTime: "" }
+  await page.route("**/ws/**", (route) => route.abort())
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    let data: unknown = []
+    if (path.endsWith("/restaurants/1")) data = { id: 1, name: "Nhà hàng test" }
+    if (path.endsWith("/assignments/account/1")) {
+      data = [{ id: 7, roleCode: "MANAGER", roleName: "Quản trị nhà hàng", branchId: null }]
+    }
+    if (path.endsWith("/branches/restaurant/1")) {
+      data = [
+        {
+          ...branch,
+          openingHours:
+            hours.openingTime && hours.closingTime
+              ? `${hours.openingTime.slice(0, 5)} - ${hours.closingTime.slice(0, 5)}`
+              : undefined,
+        },
+      ]
+    }
+    if (path.endsWith("/branches/10")) data = { ...branch, ...hours }
+    if (path.endsWith("/branches/10/config/manager")) {
+      expect(request.method()).toBe("PUT")
+      const { openingTime, closingTime } = request.postDataJSON()
+      expect({ openingTime, closingTime }).toEqual({
+        openingTime: "09:30:00",
+        closingTime: "01:15:00",
+      })
+      hours = { openingTime, closingTime }
+      data = { ...branch, ...hours }
+    }
+    await route.fulfill({ json: { data } })
+  })
+  await mockSessionRefresh(page)
+  await page.goto("/restaurant-admin/branches")
+  const branchCard = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name: branch.name, exact: true }),
+  })
+  await expect(branchCard.getByText("Chưa cấu hình", { exact: true })).toBeVisible()
+  await branchCard.getByRole("link", { name: `Cấu hình chi nhánh: ${branch.name}` }).click()
+
+  const opening = page.getByLabel("Giờ mở cửa", { exact: true })
+  const closing = page.getByLabel("Giờ đóng cửa", { exact: true })
+  const save = page.getByRole("button", { name: "Lưu thay đổi", exact: true }).first()
+  await expect(opening).toHaveValue("")
+  await expect(closing).toHaveValue("")
+  await opening.fill("09:30")
+  await save.click()
+  await expect(
+    page.getByText("Vui lòng nhập đủ giờ mở cửa và giờ đóng cửa.", { exact: true }),
+  ).toBeVisible()
+  await closing.fill("01:15")
+  await save.click()
+  await expect(
+    page.getByText("Đã lưu cấu hình quản lý cho Chi nhánh Quận 1.", { exact: true }),
+  ).toBeVisible()
+
+  await page.reload()
+  await expect(opening).toHaveValue("09:30")
+  await expect(closing).toHaveValue("01:15")
+  await page.goto("/restaurant-admin/branches")
+  await expect(branchCard.getByText("09:30 - 01:15", { exact: true })).toBeVisible()
+})

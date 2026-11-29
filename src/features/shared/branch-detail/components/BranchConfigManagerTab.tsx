@@ -123,6 +123,27 @@ export const BranchConfigManagerTab: React.FC<BranchConfigManagerTabProps> = ({
         </CardHeader>
 
         <CardContent className="p-6 pt-0 space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField label="Giờ mở cửa" htmlFor="branch-opening-time">
+              <Input
+                id="branch-opening-time"
+                type="time"
+                value={config.openingTime}
+                disabled={isSaving}
+                onChange={(e) => onConfigChange({ ...config, openingTime: e.target.value })}
+              />
+            </FormField>
+            <FormField label="Giờ đóng cửa" htmlFor="branch-closing-time">
+              <Input
+                id="branch-closing-time"
+                type="time"
+                value={config.closingTime}
+                disabled={isSaving}
+                onChange={(e) => onConfigChange({ ...config, closingTime: e.target.value })}
+              />
+            </FormField>
+          </div>
+
           {/* Giờ bắt đầu ngày kinh doanh (BR-06) — FR-BRN-02 Nhóm 1 */}
           <FormField
             label="Giờ bắt đầu ngày kinh doanh"

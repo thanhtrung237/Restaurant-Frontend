@@ -1,6 +1,74 @@
 import { expect, test } from "@playwright/test"
 import { mockSessionRefresh } from "./staff-session"
 
+test("branch comparison charts and ranks the selected metric from the API", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.route("https://fonts.googleapis.com/**", (route) => route.abort())
+  await page.route("**/ws/**", (route) => route.abort())
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "pho-viet-auth",
+      JSON.stringify({
+        version: 1,
+        state: {
+          role: "RESTAURANT_ADMIN",
+          branchId: null,
+          account: { id: 1, restaurantId: 1, fullName: "Quản trị" },
+        },
+      }),
+    )
+  })
+  const branches = [
+    { branchName: "Chi nhánh A", totalRevenue: "5000000", totalInvoices: 12, totalCancelRate: 3 },
+    { branchName: "Chi nhánh B", totalRevenue: "4000000", totalInvoices: 28, totalCancelRate: 1 },
+    { branchName: "Chi nhánh C", totalRevenue: "3000000", totalInvoices: 15, totalCancelRate: 6.5 },
+  ]
+  await page.route("**/api/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    const data = path.endsWith("/reports/branch-comparison")
+      ? {
+          avgRevenue: "4000000",
+          avgCancelRate: 3.5,
+          branches: branches.map((branch, index) => ({
+            ...branch,
+            branchId: index + 10,
+            rank: index + 1,
+            avgInvoiceValue: "250000",
+          })),
+        }
+      : path.endsWith("/branches/restaurant/1")
+        ? branches.map((branch, index) => ({ id: index + 10, name: branch.branchName }))
+        : null
+    return route.fulfill({ json: { data } })
+  })
+  await mockSessionRefresh(page)
+  await page.goto("/restaurant-admin/reports")
+  await page.getByRole("tab", { name: "So sánh chi nhánh" }).click()
+  const panel = page.getByRole("tabpanel", { name: "So sánh chi nhánh" })
+  const firstBranch = panel.getByRole("row").nth(1).getByRole("cell").first()
+
+  await expect(panel.getByRole("heading", { name: "Doanh thu theo chi nhánh" })).toBeVisible()
+  await expect(firstBranch).toContainText("Chi nhánh A")
+
+  await page.getByRole("button", { name: "Theo doanh thu", exact: true }).click()
+  await page.getByRole("button", { name: "Theo số hóa đơn", exact: true }).click()
+  await expect(panel.getByRole("heading", { name: "Số hóa đơn theo chi nhánh" })).toBeVisible()
+  await expect(firstBranch).toContainText("Chi nhánh B")
+  await panel.locator(".recharts-bar-rectangle path").first().hover()
+  await expect(panel.locator("foreignObject")).toContainText("28 hóa đơn")
+
+  await page.getByRole("button", { name: "Theo số hóa đơn", exact: true }).click()
+  await page.getByRole("button", { name: "Theo tỷ lệ hủy", exact: true }).click()
+  await expect(panel.getByRole("heading", { name: "Tỷ lệ hủy theo chi nhánh" })).toBeVisible()
+  await expect(firstBranch).toContainText("Chi nhánh C")
+  await panel.locator(".recharts-bar-rectangle path").first().hover()
+  await expect(panel.locator("foreignObject")).toContainText("6,5%")
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await panel.getByRole("combobox", { name: "Chỉ số so sánh chi nhánh" }).selectOption("revenue")
+  await expect(firstBranch).toContainText("Chi nhánh A")
+})
+
 test("keeps report filters and export aligned when resizing the page", async ({ page }) => {
   await page.setViewportSize({ width: 1760, height: 900 })
   await page.addInitScript(() => {

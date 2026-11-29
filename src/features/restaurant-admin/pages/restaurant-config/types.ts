@@ -14,16 +14,3 @@ export interface RestaurantInfoConfig {
   /** URL Cloudinary sau khi upload; rỗng = chưa có logo, hiện chữ cái đầu thay thế. */
   logoUrl: string
 }
-
-/**
- * Thuế & phí — **chỉ để xem**.
- *
- * QĐ-20 (câu #20): VAT và phí dịch vụ thuộc CẤP CHI NHÁNH (FR-BRN-02 nhóm 2, BR-08 "cấu hình
- * CỦA CHI NHÁNH"), không phải cấp nhà hàng. Trang này chỉ nêu con số mặc định hệ thống dùng khi
- * tạo chi nhánh mới, kèm đường dẫn sang đúng nơi sửa được.
- */
-export interface DefaultTaxAndFee {
-  vatPercent: string
-  serviceFeePercent: string
-  vatAppliedOnServiceFee: boolean
-}

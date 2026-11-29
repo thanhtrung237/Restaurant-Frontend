@@ -6,6 +6,7 @@ import { ReportHeaderActions } from "./components/ReportHeader"
 import { DailyReportTab } from "./components/DailyReportTab"
 import { HourlyReportTab } from "./components/HourlyReportTab"
 import { BranchCompareTab } from "./components/BranchCompareTab"
+import { BRANCH_COMPARE_METRICS, type BranchCompareMetric } from "./branch-metrics"
 import { DateRangePicker } from "@/components/ui/date-range-picker"
 import { HourlyTimePicker } from "./components/HourlyTimePicker"
 import { useAuthStore } from "@/stores/auth.store"
@@ -54,7 +55,7 @@ export function ReportDashboard({
   const [today] = React.useState(vietnamTodayKey)
   const [dateRange, setDateRange] = React.useState<CalendarDateRange>({ from: today, to: today })
 
-  const [selectedMetric, setSelectedMetric] = React.useState<string>("Theo doanh thu")
+  const [selectedMetric, setSelectedMetric] = React.useState<BranchCompareMetric>("revenue")
   const [hourlyStartHour, setHourlyStartHour] = React.useState<number>(0)
   const [hourlyEndHour, setHourlyEndHour] = React.useState<number>(23)
 
@@ -287,7 +288,24 @@ export function ReportDashboard({
           {/* Tab 3: So sánh chi nhánh — chỉ Quản trị NH (mục 4.3) */}
           {showBranchCompare && restaurantId && (
             <TabsContent value="branch" className="outline-none">
-              <BranchCompareTab restaurantId={restaurantId} from={dateFrom} to={dateTo} />
+              <select
+                aria-label="Chỉ số so sánh chi nhánh"
+                className="mb-4 h-11 w-full rounded-xl border border-border-default bg-surface-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-brand-primary md:hidden"
+                value={selectedMetric}
+                onChange={(event) => setSelectedMetric(event.target.value as BranchCompareMetric)}
+              >
+                {Object.entries(BRANCH_COMPARE_METRICS).map(([metric, { label }]) => (
+                  <option key={metric} value={metric}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <BranchCompareTab
+                restaurantId={restaurantId}
+                from={dateFrom}
+                to={dateTo}
+                metric={selectedMetric}
+              />
             </TabsContent>
           )}
         </Tabs>

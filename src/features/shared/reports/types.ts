@@ -57,9 +57,9 @@ export interface HourlySummaryData {
 }
 
 export interface BranchComparisonItem {
+  branchId: number
   rank: number
   branchName: string
-  shortName: string
   revenue: number
   orderCount: number
   averagePerOrder: number

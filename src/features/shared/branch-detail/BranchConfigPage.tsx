@@ -65,7 +65,8 @@ export function BranchConfigPage({ branchId }: BranchConfigPageProps) {
 
   // State cho Nhóm 1 (Manager config)
   const [managerConfig, setManagerConfig] = useState<BranchConfigData>({
-    openingHours: "",
+    openingTime: "",
+    closingTime: "",
     businessDayStartTime: "",
     bankAccountNo: "",
     bankName: "",
@@ -89,10 +90,8 @@ export function BranchConfigPage({ branchId }: BranchConfigPageProps) {
     // Nhóm 1
     setManagerConfig((prev) => ({
       ...prev,
-      openingHours:
-        branch.openingTime && branch.closingTime
-          ? `${toHhMm(branch.openingTime)} – ${toHhMm(branch.closingTime)}`
-          : prev.openingHours,
+      openingTime: toHhMm(branch.openingTime),
+      closingTime: toHhMm(branch.closingTime),
       businessDayStartTime: toHhMm(branch.businessDayStartTime),
       bankAccountNo: branch.bankAccountNo ?? "",
       bankName: branch.bankName ?? "",
@@ -115,10 +114,26 @@ export function BranchConfigPage({ branchId }: BranchConfigPageProps) {
   const branchAddress = branch?.address ?? ""
 
   async function handleSaveManagerConfig() {
+    if (!branch) return
+
+    const { openingTime, closingTime } = managerConfig
+    const openingChanged = openingTime !== toHhMm(branch.openingTime)
+    const closingChanged = closingTime !== toHhMm(branch.closingTime)
+    if ((openingChanged || closingChanged) && (!openingTime || !closingTime)) {
+      toast({
+        title: "Chưa lưu được giờ mở cửa",
+        description: "Vui lòng nhập đủ giờ mở cửa và giờ đóng cửa.",
+        variant: "danger",
+      })
+      return
+    }
+
     try {
       await updateManagerConfig.mutateAsync({
         id: branchId,
         body: {
+          openingTime: openingChanged ? (toHhMmSs(openingTime) ?? undefined) : undefined,
+          closingTime: closingChanged ? (toHhMmSs(closingTime) ?? undefined) : undefined,
           businessDayStartTime: toHhMmSs(managerConfig.businessDayStartTime),
           ...(isRestaurantAdmin
             ? {

@@ -65,8 +65,9 @@ export interface BranchTableItem {
  * Lưu qua PUT /branches/{id}/config/manager
  */
 export interface BranchConfigData {
-  /** Khung giờ mở cửa (hiển thị, không lưu riêng) */
-  openingHours: string
+  /** Giờ mở và đóng cửa, "HH:mm". */
+  openingTime: string
+  closingTime: string
   /** Giờ bắt đầu ngày kinh doanh, "HH:mm" (BR-06) */
   businessDayStartTime: string
   /** Số tài khoản nhận chuyển khoản của chi nhánh (FR-PAY-03) */

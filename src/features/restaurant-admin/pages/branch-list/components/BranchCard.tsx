@@ -100,7 +100,7 @@ export function BranchCard({ branch, onEdit, onToggleStatus }: BranchCardProps) 
           <div className="flex items-center justify-between text-sm">
             <span className="text-text-tertiary">Giờ mở cửa</span>
             <span className="max-w-[60%] truncate text-right font-semibold text-text-primary">
-              {branch.openingHours || "08:00 - 22:00"}
+              {branch.openingHours || "Chưa cấu hình"}
             </span>
           </div>
         </div>

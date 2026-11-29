@@ -8,7 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
-import { MOCK_COMPARE_METRICS } from "../mock-data"
+import { BRANCH_COMPARE_METRICS, type BranchCompareMetric } from "../branch-metrics"
 import {
   DATE_RANGE_PRESETS,
   findRangePreset,
@@ -29,8 +29,8 @@ interface ReportHeaderProps {
   today: string
   dateRange: CalendarDateRange
   onChangeRange: (range: CalendarDateRange) => void
-  selectedMetric?: string
-  onSelectMetric?: (metric: string) => void
+  selectedMetric?: BranchCompareMetric
+  onSelectMetric?: (metric: BranchCompareMetric) => void
   onExport?: (format: "xlsx" | "csv") => void
   isExporting?: boolean
   hourlyStartHour?: number
@@ -48,7 +48,7 @@ export function ReportHeaderActions({
   today,
   dateRange,
   onChangeRange,
-  selectedMetric = "Theo doanh thu",
+  selectedMetric = "revenue",
   onSelectMetric,
   onExport,
   isExporting = false,
@@ -58,6 +58,7 @@ export function ReportHeaderActions({
   onHourlyEndHourChange,
 }: ReportHeaderProps) {
   const isBranchCompareTab = currentTab === "branch"
+  const metricLabel = BRANCH_COMPARE_METRICS[selectedMetric].label
   const activePresetKey = findRangePreset(dateRange, today)?.key
 
   // Get display text for branch selector
@@ -111,21 +112,21 @@ export function ReportHeaderActions({
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                title={selectedMetric}
+                title={metricLabel}
                 className="flex h-10 w-full min-w-0 cursor-pointer items-center gap-2 rounded-xl border border-border-default/90 bg-surface-card px-3 text-sm font-medium text-text-primary shadow-2xs transition-colors hover:bg-surface-muted"
               >
-                <span className="truncate">{selectedMetric}</span>
+                <span className="truncate">{metricLabel}</span>
                 <ChevronDown className="size-4 shrink-0 text-text-tertiary" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="left" className="w-48">
-              {MOCK_COMPARE_METRICS.map((m) => (
+              {(Object.keys(BRANCH_COMPARE_METRICS) as BranchCompareMetric[]).map((metric) => (
                 <DropdownMenuItem
-                  key={m.value}
-                  onClick={() => onSelectMetric?.(m.label)}
+                  key={metric}
+                  onClick={() => onSelectMetric?.(metric)}
                   className="cursor-pointer"
                 >
-                  {m.label}
+                  {BRANCH_COMPARE_METRICS[metric].label}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>

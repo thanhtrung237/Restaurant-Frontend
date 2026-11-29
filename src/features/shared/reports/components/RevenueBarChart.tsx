@@ -28,11 +28,10 @@ interface RevenueBarChartProps {
   subtitle?: string
   maxBarSize?: number
   allowLine?: boolean
+  valueLabel?: string
+  formatValue?: (value: number) => string
+  emptyMessage?: string
 }
-
-const chartConfig = {
-  revenue: { label: "Doanh thu", color: "#FDD7C7" },
-} satisfies ChartConfig
 
 const revenueTickFormat = new Intl.NumberFormat("vi-VN", {
   notation: "compact",
@@ -44,20 +43,37 @@ const chartModes = [
   { value: "line", label: "Đường", icon: ChartLine },
 ] as const
 
-function RevenueTooltip({ point }: { point: RevenueChartPoint }) {
+function formatRevenue(value: number) {
+  return `${value.toLocaleString("vi-VN")}đ`
+}
+
+function RevenueTooltip({
+  point,
+  formatValue,
+}: {
+  point: RevenueChartPoint
+  formatValue: (value: number) => string
+}) {
   return (
     <div className="mx-auto w-fit max-w-full rounded-lg bg-[#1E2229] px-3 py-1.5 text-center shadow-md">
       <p className="truncate text-[11px] text-slate-300" title={point.fullDay}>
         {point.fullDay}
       </p>
       <p className="whitespace-nowrap text-[13px] font-bold text-white">
-        {point.revenue.toLocaleString("vi-VN")}đ
+        {formatValue(point.revenue)}
       </p>
     </div>
   )
 }
 
-function ActiveRevenueBar({ x, y, width, height, payload }: BarShapeProps) {
+function ActiveRevenueBar({
+  x,
+  y,
+  width,
+  height,
+  payload,
+  formatValue,
+}: BarShapeProps & { formatValue: (value: number) => string }) {
   const chartWidth = useChartWidth()
   const point: RevenueChartPoint | undefined = payload
   if (!point || !chartWidth) return null
@@ -78,7 +94,7 @@ function ActiveRevenueBar({ x, y, width, height, payload }: BarShapeProps) {
         height={56}
       >
         <div className="mt-1">
-          <RevenueTooltip point={point} />
+          <RevenueTooltip point={point} formatValue={formatValue} />
         </div>
       </foreignObject>
     </g>
@@ -91,9 +107,15 @@ export function RevenueBarChart({
   subtitle,
   maxBarSize = 48,
   allowLine = true,
+  valueLabel = "Doanh thu",
+  formatValue = formatRevenue,
+  emptyMessage = "Chưa có doanh thu trong khoảng này",
 }: RevenueBarChartProps) {
   const [mode, setMode] = useState<"bar" | "line">("bar")
-  const hasRevenue = data.some((point) => point.revenue !== 0)
+  const hasValues = data.some((point) => point.revenue !== 0)
+  const chartConfig = {
+    revenue: { label: valueLabel, color: "#FDD7C7" },
+  } satisfies ChartConfig
   const xAxis = (
     <XAxis dataKey="day" axisLine={false} tickLine={false} tickMargin={10} minTickGap={12} />
   )
@@ -105,7 +127,7 @@ export function RevenueBarChart({
           <h3 className="text-base font-bold tracking-tight text-text-primary">{title}</h3>
           {subtitle && <p className="mt-1 text-sm text-text-secondary">{subtitle}</p>}
         </div>
-        {allowLine && hasRevenue && (
+        {allowLine && hasValues && (
           <div
             role="group"
             aria-label="Kiểu biểu đồ doanh thu"
@@ -132,7 +154,7 @@ export function RevenueBarChart({
         )}
       </div>
 
-      {hasRevenue ? (
+      {hasValues ? (
         <ChartContainer
           config={chartConfig}
           className="mt-5 h-[280px] w-full aspect-auto sm:h-[320px]"
@@ -152,13 +174,15 @@ export function RevenueBarChart({
                 isAnimationActive={false}
                 content={({ active, payload }) => {
                   const point: RevenueChartPoint | undefined = payload?.[0]?.payload
-                  return active && point ? <RevenueTooltip point={point} /> : null
+                  return active && point ? (
+                    <RevenueTooltip point={point} formatValue={formatValue} />
+                  ) : null
                 }}
               />
               <Line
                 type="monotone"
                 dataKey="revenue"
-                name="Doanh thu"
+                name={valueLabel}
                 stroke="var(--color-brand-primary)"
                 strokeWidth={2}
                 dot={{ r: 3, fill: "var(--color-surface-card)" }}
@@ -172,11 +196,13 @@ export function RevenueBarChart({
               <Tooltip cursor={false} content={() => null} isAnimationActive={false} />
               <Bar
                 dataKey="revenue"
-                name="Doanh thu"
+                name={valueLabel}
                 fill="var(--color-revenue)"
                 radius={6}
                 maxBarSize={maxBarSize}
-                activeBar={(props: BarShapeProps) => <ActiveRevenueBar {...props} />}
+                activeBar={(props: BarShapeProps) => (
+                  <ActiveRevenueBar {...props} formatValue={formatValue} />
+                )}
                 isAnimationActive={false}
               />
             </BarChart>
@@ -187,9 +213,7 @@ export function RevenueBarChart({
           <div className="rounded-full bg-surface-muted p-3 text-text-secondary">
             <ChartNoAxesColumn className="size-5" aria-hidden="true" />
           </div>
-          <p className="text-sm font-semibold text-text-primary">
-            Chưa có doanh thu trong khoảng này
-          </p>
+          <p className="text-sm font-semibold text-text-primary">{emptyMessage}</p>
           <p className="text-xs text-text-secondary">Chọn khoảng thời gian khác để xem biểu đồ.</p>
         </div>
       )}

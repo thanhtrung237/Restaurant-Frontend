@@ -8,7 +8,6 @@ import { useToast } from "@/hooks/use-toast"
 import { getErrorMessage } from "@/lib/http"
 import { useUploadRestaurantLogo } from "@/api/upload.api"
 import { RESTAURANT_ADMIN_PATHS } from "@/app/router/paths"
-import { DEFAULT_BRANCH_TAX_AND_FEE } from "../mock-data"
 import type { RestaurantInfoConfig } from "../types"
 
 /** Logo in lên hoá đơn nên chỉ nhận 2 định dạng phổ biến, giới hạn 5MB như ảnh món (QĐ-24). */
@@ -225,41 +224,21 @@ export function RestaurantConfigTab({
         </div>
       </div>
 
-      {/* ================= KHỐI 2: THUẾ & PHÍ — CHỈ ĐỂ XEM ================= */}
+      {/* ================= KHỐI 2: THUẾ & PHÍ ================= */}
       <div className="rounded-card border border-border-default bg-surface-card p-6 shadow-2xs space-y-4">
         <div>
           <h2 className="text-base font-bold text-text-primary tracking-tight">Thuế & phí</h2>
           <p className="text-xs text-text-tertiary mt-0.5">
-            Mặc định cho <strong>chi nhánh mới</strong> · không phải số đang áp cho hoá đơn
+            VAT và phí dịch vụ được thiết lập riêng cho từng chi nhánh.
           </p>
-        </div>
-
-        {/*
-          QĐ-20 (câu #20): VAT và phí dịch vụ là cấu hình CỦA TỪNG CHI NHÁNH (FR-BRN-02 nhóm 2),
-          và được sao cứng vào phiên lúc mở bàn (BR-08). Để ô sửa được ở đây là cái bẫy: người
-          dùng đổi rồi tưởng mọi chi nhánh đã áp, trong khi hoá đơn vẫn lấy số của chi nhánh.
-        */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {[
-            { label: "VAT", value: `${DEFAULT_BRANCH_TAX_AND_FEE.vatPercent}%` },
-            { label: "Phí dịch vụ", value: `${DEFAULT_BRANCH_TAX_AND_FEE.serviceFeePercent}%` },
-            {
-              label: "Phí dịch vụ chịu VAT",
-              value: DEFAULT_BRANCH_TAX_AND_FEE.vatAppliedOnServiceFee ? "Có" : "Không",
-            },
-          ].map((item) => (
-            <div key={item.label} className="rounded-xl border border-border-default px-4 py-3">
-              <p className="text-xs text-text-tertiary">{item.label}</p>
-              <p className="mt-0.5 text-lg font-bold text-text-primary">{item.value}</p>
-            </div>
-          ))}
         </div>
 
         <div className="flex items-start gap-2.5 rounded-xl bg-surface-muted px-4 py-3">
           <Building2 className="mt-0.5 size-4 shrink-0 text-text-tertiary" />
           <p className="text-xs text-text-secondary">
-            Số thực tế dùng khi tính tiền là số <strong>của từng chi nhánh</strong>, sao cứng vào
-            phiên lúc mở bàn. Sửa tại <strong>Chi nhánh → Cấu hình → Thuế &amp; phí</strong>.
+            Mức chưa thiết lập được tính là <strong>0%</strong>. Mức mới áp dụng cho các phiên mở
+            bàn sau khi lưu. Để chỉnh sửa, vào{" "}
+            <strong>Chi nhánh → Cấu hình → Thuế &amp; phí</strong>.
           </p>
         </div>
 
