@@ -10,6 +10,7 @@ import { CUSTOMER_PATHS } from "@/app/router/paths"
 import { useBranchMenu } from "@/features/customer/api"
 import { useCustomerCartStore } from "@/features/customer/store/cart.store"
 import { useCustomerSessionStore } from "@/features/customer/store/session.store"
+import { useQuickAddDish } from "@/features/customer/hooks/use-quick-add-dish"
 import { useBillLocked } from "@/features/customer/hooks/use-bill-locked"
 import { useGoBack } from "@/hooks/use-go-back"
 import type { BranchMenuItem } from "@/types/models"
@@ -94,6 +95,8 @@ export default function SearchDishPage() {
 
   const quickAdd = useCustomerCartStore((s) => s.quickAdd)
 
+  const addWithOptionsCheck = useQuickAddDish(goToDishDetail)
+
   function handleQuickAdd(dish: BranchMenuItem) {
     // QĐ-09: chặn cả ở hàm, không chỉ làm mờ nút — đề phòng nơi khác gọi thẳng vào đây.
     if (billLocked) {
@@ -112,17 +115,19 @@ export default function SearchDishPage() {
       })
       return
     }
-    quickAdd({
-      dishId: String(dish.dishId),
-      name: dish.dishName,
-      imageUrl: dish.imageUrl || "",
-      unitPrice: dish.effectivePrice,
-    })
-    toast({
-      title: "Đã thêm vào giỏ",
-      description: dish.dishName,
-      variant: "success",
-      replaceKey: "customer-cart-add",
+    void addWithOptionsCheck(dish.dishId, () => {
+      quickAdd({
+        dishId: String(dish.dishId),
+        name: dish.dishName,
+        imageUrl: dish.imageUrl || "",
+        unitPrice: dish.effectivePrice,
+      })
+      toast({
+        title: "Đã thêm vào giỏ",
+        description: dish.dishName,
+        variant: "success",
+        replaceKey: "customer-cart-add",
+      })
     })
   }
 

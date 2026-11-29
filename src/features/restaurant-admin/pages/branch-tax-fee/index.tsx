@@ -24,8 +24,7 @@ function toNumberOrUndefined(value: string): number | undefined {
 /**
  * Cấu hình chi nhánh — **Thuế & phí** (FR-BRN-02 nhóm 2).
  *
- * Bốn trường CHỈ Quản trị nhà hàng sửa được: thuế suất VAT, tỷ lệ phí dịch vụ, ngưỡng chiết
- * khấu cần duyệt (BR-10), mã số thuế riêng của chi nhánh (BR-20). Nhóm 1 (giờ giấc, tài khoản
+ * Quản trị nhà hàng có thể chỉnh thuế suất VAT, phí dịch vụ và mã số thuế.
  * ngân hàng, thời gian tự huỷ phiên) nằm ở trang "Cấu hình chi nhánh" mà QL chi nhánh cũng vào
  * được — cố ý tách hai trang để không cần khoá từng ô theo vai trò.
  *
@@ -45,7 +44,6 @@ export default function BranchTaxFeePage() {
   const [vatRate, setVatRate] = React.useState("")
   const [serviceFeeRate, setServiceFeeRate] = React.useState("")
   const [vatOnServiceFee, setVatOnServiceFee] = React.useState(true)
-  const [threshold, setThreshold] = React.useState("")
   const [taxCode, setTaxCode] = React.useState("")
   const [warning, setWarning] = React.useState<number | null>(null)
 
@@ -56,9 +54,6 @@ export default function BranchTaxFeePage() {
     setServiceFeeRate(branch.serviceFeeRate != null ? String(branch.serviceFeeRate) : "")
     // `null` hiểu là BẬT, đúng cách backend tính VAT (QĐ-17).
     setVatOnServiceFee(branch.vatAppliedOnServiceFee !== false)
-    setThreshold(
-      branch.discountApprovalThreshold != null ? String(branch.discountApprovalThreshold) : "",
-    )
     setTaxCode(branch.taxCode ?? "")
   }, [branch])
 
@@ -78,7 +73,6 @@ export default function BranchTaxFeePage() {
           vatRate: toNumberOrUndefined(vatRate),
           serviceFeeRate: toNumberOrUndefined(serviceFeeRate),
           vatAppliedOnServiceFee: vatOnServiceFee,
-          discountApprovalThreshold: toNumberOrUndefined(threshold),
           taxCode: taxCode.trim(),
         },
       })
@@ -194,20 +188,6 @@ export default function BranchTaxFeePage() {
                   aria-label="Phí dịch vụ chịu VAT"
                 />
               </div>
-
-              <FormField label="Ngưỡng chiết khấu cần duyệt (đ)" htmlFor="branch-threshold">
-                <Input
-                  id="branch-threshold"
-                  inputMode="numeric"
-                  value={threshold}
-                  disabled={saving}
-                  onChange={(e) => setThreshold(e.target.value)}
-                  placeholder="30000"
-                />
-                <p className="mt-1.5 text-xs text-text-tertiary">
-                  Chiết khấu tay vượt ngưỡng này bắt buộc Quản lý chi nhánh duyệt.
-                </p>
-              </FormField>
 
               <FormField label="Mã số thuế riêng của chi nhánh" htmlFor="branch-tax-code">
                 <Input

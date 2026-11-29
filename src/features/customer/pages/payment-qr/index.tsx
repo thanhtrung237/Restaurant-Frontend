@@ -90,18 +90,19 @@ export default function PaymentQrPage() {
     retry: false,
   })
 
+  const approvalPending = invoice?.discountApprovalPending ?? false
   // Lấy dữ liệu VietQR chính thức từ backend (theo session ID hoặc invoice ID)
   const {
     data: qrDataBySession,
     isLoading: qrSessionLoading,
     error: qrSessionError,
-  } = useInvoiceQrCodeBySession(tableSessionId)
+  } = useInvoiceQrCodeBySession(tableSessionId, { enabled: !approvalPending })
   const {
     data: qrDataByInvoice,
     isLoading: qrInvoiceLoading,
     error: qrInvoiceError,
     refetch: refetchInvoiceQr,
-  } = useInvoiceQrCode(invoice?.id)
+  } = useInvoiceQrCode(approvalPending ? undefined : invoice?.id)
   const qrData = qrDataByInvoice || qrDataBySession
   const qrLoading = (qrInvoiceLoading && !qrData) || (qrSessionLoading && !qrData)
 
@@ -196,7 +197,7 @@ export default function PaymentQrPage() {
    * Đồng hồ này là hạn của mã QR. Nếu để nó chạy trong lúc chờ Thu ngân lập hoá đơn
    * thì sau 3:20 khách bị đẩy sang trang "thanh toán thất bại" dù chưa hề có gì để quét.
    */
-  const qrUrl = qrData?.qrImageUrl
+  const qrUrl = approvalPending ? undefined : qrData?.qrImageUrl
   const qrTotal = qrData?.grandTotal
   const currentTotal = invoice?.grandTotal
   const latestQrMatchesInvoice = currentTotal === undefined || qrTotal === currentTotal
@@ -301,7 +302,11 @@ export default function PaymentQrPage() {
 
             {/* ---- Khung mã QR VietQR thật ---- */}
             <div className="mt-5 rounded-[24px] border border-border-default/60 bg-white p-3 shadow-xs flex items-center justify-center min-h-[200px]">
-              {isAwaitingCashierInvoice ? (
+              {approvalPending ? (
+                <p role="status" className="p-4 text-center text-sm text-text-secondary">
+                  Nhà hàng đang xác nhận số tiền thanh toán. Vui lòng chờ.
+                </p>
+              ) : isAwaitingCashierInvoice ? (
                 <div className="flex max-w-[260px] flex-col items-center gap-3 px-3 py-8 text-center">
                   <div className="size-8 animate-spin rounded-full border-4 border-gray-200 border-t-brand-primary" />
                   <p className="text-sm font-semibold text-text-primary">
@@ -349,7 +354,7 @@ export default function PaymentQrPage() {
             </div>
 
             {/* ---- Số tiền cần thanh toán ---- */}
-            {!isAwaitingCashierInvoice && (
+            {!isAwaitingCashierInvoice && !approvalPending && (
               <>
                 <p className="mt-4 text-2xl sm:text-3xl font-extrabold tracking-tight text-brand-primary">
                   {formatVnd(amountToShow)}

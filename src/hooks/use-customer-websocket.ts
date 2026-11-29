@@ -52,6 +52,8 @@ export function useCustomerWebSocket(
               qk.branchMenu.all,
               qk.branchDishStocks.all,
               qk.promotions.all,
+              qk.dishOptionGroups.all,
+              qk.optionItems.all,
             ]) {
               void queryClient.invalidateQueries({ queryKey })
             }

@@ -46,9 +46,7 @@ export function ManualDiscountModal({
           </DialogDescription>
         </DialogHeader>
         {open && (
-          <DiscountForm
-            {...{ baseAmount, replacing, submitting, requiresApproval, onOpenChange, onSubmit }}
-          />
+          <DiscountForm {...{ baseAmount, submitting, requiresApproval, onOpenChange, onSubmit }} />
         )}
       </DialogContent>
     </Dialog>
@@ -57,14 +55,13 @@ export function ManualDiscountModal({
 
 function DiscountForm({
   baseAmount,
-  replacing,
   submitting,
   requiresApproval,
   onOpenChange,
   onSubmit,
 }: Pick<
   ManualDiscountModalProps,
-  "baseAmount" | "replacing" | "submitting" | "requiresApproval" | "onOpenChange" | "onSubmit"
+  "baseAmount" | "submitting" | "requiresApproval" | "onOpenChange" | "onSubmit"
 >) {
   const [type, setType] = React.useState<InvoiceDiscountInput["type"]>("FIXED_AMOUNT")
   const [value, setValue] = React.useState("")
@@ -160,7 +157,7 @@ function DiscountForm({
 
       {requiresApproval && (
         <p className="text-sm text-text-secondary">
-          Tạm tính đã gửi khách. Quản lý cần duyệt khoản thay đổi này.
+          Khoản chiết khấu chỉ được áp dụng sau khi quản lý duyệt.
         </p>
       )}
       <div className="flex justify-end gap-2">
@@ -173,13 +170,7 @@ function DiscountForm({
           Hủy
         </Button>
         <Button type="submit" disabled={submitting || !validAmount || !reason.trim()}>
-          {submitting
-            ? "Đang lưu…"
-            : requiresApproval
-              ? "Gửi duyệt"
-              : replacing
-                ? "Lưu chiết khấu mới"
-                : "Áp dụng chiết khấu"}
+          {submitting ? "Đang lưu…" : requiresApproval ? "Gửi duyệt" : "Áp dụng chiết khấu"}
         </Button>
       </div>
     </form>

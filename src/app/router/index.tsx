@@ -217,12 +217,12 @@ export const router = createBrowserRouter([
             element: <StaffLayout />,
             children: [
               { index: true, element: <Navigate to="table-map" replace /> },
-              { path: "table-map", element: <TableMapPage /> }, // CASHIER_PATHS.TABLE_MAP — "Xem tạm tính của bàn"
+              { path: "table-map", element: <TableMapPage /> },
+              { path: "order/:orderId", element: <OrderDetailPage /> },
               {
                 element: <RequireCashierWaiter />,
                 children: [
                   { path: "orders-and-prep", element: <KitchenDisplayPage /> },
-                  { path: "order/:orderId", element: <OrderDetailPage /> },
                   { path: "order/:orderId/add-items", element: <AddDishPage /> },
                 ],
               },

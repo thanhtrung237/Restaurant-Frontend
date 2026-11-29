@@ -92,8 +92,6 @@ export interface BranchAdminConfigData {
   serviceFeeRate: number
   /** VAT có áp dụng trên phí dịch vụ không */
   vatAppliedOnServiceFee: boolean
-  /** Ngưỡng chiết khấu cần duyệt (≥ 0) */
-  discountApprovalThreshold: number
   /** Mã số thuế riêng của chi nhánh (để trống = dùng MST nhà hàng, BR-20) */
   taxCode: string
 }

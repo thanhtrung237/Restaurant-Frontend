@@ -30,7 +30,7 @@ export function isCustomerHost() {
 
 export function isCustomerLandingPath(pathname: string) {
   const path = pathname.toLowerCase().replace(/\/+$/, "") || "/"
-  return isCustomerHost() && ["/", CUSTOMER_BASE, LEGACY_CUSTOMER_BASE].includes(path)
+  return path === CUSTOMER_BASE || (isCustomerHost() && ["/", LEGACY_CUSTOMER_BASE].includes(path))
 }
 
 export function getTableGuestPath(qrCode: string) {

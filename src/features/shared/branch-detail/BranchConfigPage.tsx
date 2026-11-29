@@ -79,7 +79,6 @@ export function BranchConfigPage({ branchId }: BranchConfigPageProps) {
     vatRate: 0,
     serviceFeeRate: 0,
     vatAppliedOnServiceFee: false,
-    discountApprovalThreshold: 0,
     taxCode: "",
   })
 
@@ -105,7 +104,6 @@ export function BranchConfigPage({ branchId }: BranchConfigPageProps) {
       vatRate: branch.vatRate ?? 0,
       serviceFeeRate: branch.serviceFeeRate ?? 0,
       vatAppliedOnServiceFee: branch.vatAppliedOnServiceFee ?? false,
-      discountApprovalThreshold: branch.discountApprovalThreshold ?? 0,
       taxCode: branch.taxCode ?? "",
     })
   }, [branch])
@@ -187,7 +185,6 @@ export function BranchConfigPage({ branchId }: BranchConfigPageProps) {
           vatRate: adminConfig.vatRate,
           serviceFeeRate: adminConfig.serviceFeeRate,
           vatAppliedOnServiceFee: adminConfig.vatAppliedOnServiceFee,
-          discountApprovalThreshold: adminConfig.discountApprovalThreshold,
           taxCode: blankToNull(adminConfig.taxCode) ?? undefined,
         },
       })

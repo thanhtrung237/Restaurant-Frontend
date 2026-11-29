@@ -1,11 +1,18 @@
 import { useState } from "react"
 import { format, parse } from "date-fns"
-import { CalendarDays, Clock } from "lucide-react"
+import { CalendarDays, ChevronDown, Clock } from "lucide-react"
 import { FormField } from "@/components/common/FormField"
 import { Calendar } from "@/components/ui/calendar"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { isValidDateFormat } from "@/lib/promotion-format"
 import { cn } from "@/lib/utils"
 
@@ -108,6 +115,111 @@ function PromotionDatePicker({
   )
 }
 
+const MINUTES = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, "0"))
+const HOURS = MINUTES.slice(0, 24)
+
+function PromotionTimePicker({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string
+  label: string
+  value: string
+  onChange: (time: string) => void
+}) {
+  const [hour, setHour] = useState("00")
+  const [minute, setMinute] = useState("00")
+  const pickerLabel = `Chọn giờ · ${label}`
+
+  return (
+    <FormField label={label} htmlFor={id}>
+      <div className="relative">
+        <Input
+          id={id}
+          autoComplete="off"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder="HH:mm"
+          className="pr-14 tabular-nums"
+        />
+        <Popover
+          onOpenChange={(open) => {
+            if (!open) return
+            const [currentHour = "", currentMinute = ""] = value.trim().split(":")
+            const paddedHour = currentHour.padStart(2, "0")
+            setHour(HOURS.includes(paddedHour) ? paddedHour : "00")
+            setMinute(MINUTES.includes(currentMinute) ? currentMinute : "00")
+          }}
+        >
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={pickerLabel}
+              className="absolute inset-y-0 right-0 flex w-12 items-center justify-center gap-0.5 rounded-r-md text-text-secondary hover:bg-surface-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary"
+            >
+              <Clock aria-hidden="true" className="size-4" />
+              <ChevronDown aria-hidden="true" className="size-3" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            aria-label={pickerLabel}
+            className="w-60 space-y-3 rounded-xl"
+          >
+            <div className="grid grid-cols-2 gap-3">
+              <Select value={hour} onValueChange={setHour}>
+                <div className="space-y-1.5">
+                  <label htmlFor={`${id}-hour`} className="block text-xs font-semibold">
+                    Giờ
+                  </label>
+                  <SelectTrigger id={`${id}-hour`} className="w-full tabular-nums">
+                    <SelectValue />
+                  </SelectTrigger>
+                </div>
+                <SelectContent className="max-h-56">
+                  {HOURS.map((option) => (
+                    <SelectItem key={option} value={option} className="min-h-9 tabular-nums">
+                      {option}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={minute} onValueChange={setMinute}>
+                <div className="space-y-1.5">
+                  <label htmlFor={`${id}-minute`} className="block text-xs font-semibold">
+                    Phút
+                  </label>
+                  <SelectTrigger id={`${id}-minute`} className="w-full tabular-nums">
+                    <SelectValue />
+                  </SelectTrigger>
+                </div>
+                <SelectContent className="max-h-56">
+                  {MINUTES.map((option) => (
+                    <SelectItem key={option} value={option} className="min-h-9 tabular-nums">
+                      {option}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <PopoverClose asChild>
+              <Button
+                type="button"
+                className="w-full"
+                onClick={() => onChange(`${hour}:${minute}`)}
+              >
+                Áp dụng
+              </Button>
+            </PopoverClose>
+          </PopoverContent>
+        </Popover>
+      </div>
+    </FormField>
+  )
+}
+
 /**
  * Card "Thời gian"
  * Nguồn: QuanLy/Tạo khuyến mãi.png (Cột phải - Card 1)
@@ -153,31 +265,18 @@ export function PromotionTimeCard({
 
       {/* Row 2: Từ giờ & Đến giờ */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <FormField label="Từ giờ" htmlFor="start-time">
-          <div className="relative">
-            <Input
-              id="start-time"
-              value={startTime}
-              onChange={(e) => onStartTimeChange(e.target.value)}
-              placeholder="HH:mm"
-              className="pr-9"
-            />
-            <Clock className="size-4 text-text-tertiary absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-        </FormField>
-
-        <FormField label="Đến giờ" htmlFor="end-time">
-          <div className="relative">
-            <Input
-              id="end-time"
-              value={endTime}
-              onChange={(e) => onEndTimeChange(e.target.value)}
-              placeholder="HH:mm"
-              className="pr-9"
-            />
-            <Clock className="size-4 text-text-tertiary absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-        </FormField>
+        <PromotionTimePicker
+          id="start-time"
+          label="Từ giờ"
+          value={startTime}
+          onChange={onStartTimeChange}
+        />
+        <PromotionTimePicker
+          id="end-time"
+          label="Đến giờ"
+          value={endTime}
+          onChange={onEndTimeChange}
+        />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -28,6 +28,7 @@ import {
   useCallStaff,
 } from "@/features/customer/api"
 import { getGuestVenueName, useGuestTable } from "@/features/customer/api/guest-access.api"
+import { useQuickAddDish } from "@/features/customer/hooks/use-quick-add-dish"
 import { useBillLocked } from "@/features/customer/hooks/use-bill-locked"
 import { TABLE_SESSION_STATUS_LABEL } from "@/types/enums"
 import {
@@ -233,6 +234,8 @@ export default function MenuPage() {
     navigate(generatePath(CUSTOMER_PATHS.DISH_DETAIL, { qrCode: qrCode ?? "", dishId }))
   }
 
+  const addWithOptionsCheck = useQuickAddDish(goToDishDetail)
+
   function handleQuickAdd(dish: BranchMenuItem) {
     // QĐ-09: phiên đã yêu cầu tính tiền thì không gọi thêm món được.
     if (billLocked) {
@@ -257,20 +260,22 @@ export default function MenuPage() {
     // Check for active promotion
     const promotionMatch = findBestPromotionForItem(dish, activePromotions)
 
-    quickAdd({
-      dishId: String(dish.dishId),
-      name: dish.dishName,
-      imageUrl: dish.imageUrl || "",
-      unitPrice: dish.effectivePrice,
-      promotionId: promotionMatch?.promotion.id,
-      promotionName: promotionMatch?.promotion.name,
-      promotionDiscountAmount: promotionMatch?.discountAmount,
-    })
-    toast({
-      title: "Đã thêm vào giỏ",
-      description: dish.dishName,
-      variant: "success",
-      replaceKey: "customer-cart-add",
+    void addWithOptionsCheck(dish.dishId, () => {
+      quickAdd({
+        dishId: String(dish.dishId),
+        name: dish.dishName,
+        imageUrl: dish.imageUrl || "",
+        unitPrice: dish.effectivePrice,
+        promotionId: promotionMatch?.promotion.id,
+        promotionName: promotionMatch?.promotion.name,
+        promotionDiscountAmount: promotionMatch?.discountAmount,
+      })
+      toast({
+        title: "Đã thêm vào giỏ",
+        description: dish.dishName,
+        variant: "success",
+        replaceKey: "customer-cart-add",
+      })
     })
   }
 
@@ -412,38 +417,43 @@ export default function MenuPage() {
             </div>
           ) : null}
 
-          {/* Ô tìm kiếm - Debounced search với nút submit */}
           <div className="px-4 pb-3">
-            <form onSubmit={handleSearchSubmit} className="relative">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-4 text-text-tertiary pointer-events-none" />
+            <form
+              role="search"
+              aria-label="Tìm món trong thực đơn"
+              onSubmit={handleSearchSubmit}
+              className="flex min-w-0 items-center gap-1.5 rounded-full border border-border-default bg-surface-muted py-1 pr-1 pl-3.5 transition-colors focus-within:border-brand-primary focus-within:bg-surface-card focus-within:ring-2 focus-within:ring-brand-primary/15 sm:gap-2"
+            >
+              <Search aria-hidden="true" className="size-[18px] shrink-0 text-text-secondary" />
               <input
                 ref={searchInputRef}
                 type="text"
+                aria-label="Từ khóa tìm món"
+                enterKeyHint="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Tìm món trong thực đơn..."
-                className="flex h-11 w-full items-center rounded-xl border border-border-default bg-surface-muted pl-11 pr-24 text-base sm:text-sm text-text-primary placeholder:text-text-tertiary transition-colors focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+                className="h-11 min-w-0 flex-1 bg-transparent pl-1 text-base text-text-primary outline-none placeholder:text-text-tertiary"
               />
               {searchInput && (
                 <button
                   type="button"
+                  aria-label="Xóa từ khóa"
                   onClick={() => {
                     setSearchInput("")
                     setSearchText("")
                     searchInputRef.current?.focus()
                   }}
-                  className="absolute right-[68px] top-1/2 -translate-y-1/2 flex size-6 items-center justify-center rounded-full bg-text-tertiary/10 text-text-tertiary hover:bg-text-tertiary/20 transition-colors"
-                  title="Xóa"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-border-default/60 hover:text-text-primary focus-visible:outline-2 focus-visible:outline-brand-primary"
                 >
-                  <X aria-hidden="true" className="size-3.5" />
+                  <X aria-hidden="true" className="size-[18px]" />
                 </button>
               )}
               <button
                 type="submit"
-                className="absolute right-2 top-1/2 -translate-y-1/2 flex h-[36px] items-center gap-1.5 rounded-full bg-brand-primary px-3.5 text-xs font-semibold text-white hover:bg-brand-primary-hover transition-colors active:scale-95"
+                className="min-h-11 shrink-0 rounded-full bg-brand-primary px-4 text-sm font-semibold text-text-on-brand shadow-xs transition-colors hover:bg-brand-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary sm:px-5"
               >
-                <Search className="size-3.5" />
-                <span>Tìm</span>
+                Tìm
               </button>
             </form>
           </div>

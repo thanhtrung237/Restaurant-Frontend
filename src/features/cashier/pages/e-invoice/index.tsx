@@ -27,6 +27,10 @@ import { useInvoice, useOrderDetailsBySession, useIssueEInvoice } from "@/featur
 import { useAuthStore } from "@/stores/auth.store"
 import { isBillableDetail } from "@/lib/order-detail-billing"
 import {
+  formatInvoiceDateTime,
+  formatInvoicePaidAt,
+} from "@/features/shared/invoices/invoice-filters"
+import {
   formatInvoiceIssuer,
   InvoicePrint,
   printInvoiceReceipt,
@@ -222,14 +226,9 @@ export default function EInvoicePage({ readOnly = false }: { readOnly?: boolean 
   // --- Dữ liệu hiển thị từ BE ---
   const invoiceNumber = invoice.invoiceNumber ?? "—"
 
-  // Định dạng ngày giờ từ ISO string của BE
-  const formatDateTime = (iso?: string) => {
-    if (!iso) return "—"
-    const d = new Date(iso)
-    const pad = (n: number) => String(n).padStart(2, "0")
-    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} · ${pad(d.getHours())}:${pad(d.getMinutes())}`
-  }
-  const issuedAt = formatDateTime(invoice.eInvoiceIssuedAt ?? invoice.createdAt)
+  const paidAt = formatInvoicePaidAt(invoice)
+  const issuedAt = formatInvoiceDateTime(invoice.eInvoiceIssuedAt)
+  const createdAt = formatInvoiceDateTime(invoice.createdAt)
 
   // Tiền
   const subTotal = invoice.subTotalBeforeDiscount ?? 0
@@ -283,7 +282,8 @@ export default function EInvoicePage({ readOnly = false }: { readOnly?: boolean 
       {canPrint && (
         <InvoicePrint
           invoice={invoice}
-          issuedAt={issuedAt}
+          paidAt={paidAt !== "—" ? paidAt : undefined}
+          issuedAt={issuedAt !== "—" ? issuedAt : undefined}
           tableName={tableName}
           items={items}
           amounts={amounts}
@@ -344,7 +344,15 @@ export default function EInvoicePage({ readOnly = false }: { readOnly?: boolean 
                 <p className="font-mono text-base font-bold text-brand-primary mt-0.5">
                   {invoiceNumber}
                 </p>
-                <p className="text-xs text-text-tertiary mt-0.5">{issuedAt}</p>
+                {paidAt !== "—" && (
+                  <p className="text-xs text-text-tertiary mt-0.5">Thanh toán: {paidAt}</p>
+                )}
+                {issuedAt !== "—" && (
+                  <p className="text-xs text-text-tertiary mt-0.5">Phát hành: {issuedAt}</p>
+                )}
+                {paidAt === "—" && issuedAt === "—" && createdAt !== "—" && (
+                  <p className="text-xs text-text-tertiary mt-0.5">Lập hóa đơn: {createdAt}</p>
+                )}
               </div>
             </div>
 

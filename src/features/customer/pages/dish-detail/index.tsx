@@ -13,6 +13,7 @@ import {
 } from "@/features/customer/api"
 import { useCustomerCartStore } from "@/features/customer/store/cart.store"
 import { useCustomerSessionStore } from "@/features/customer/store/session.store"
+import { minimumDishOptions } from "@/features/customer/hooks/use-quick-add-dish"
 import { useBillLocked } from "@/features/customer/hooks/use-bill-locked"
 import { useGoBack } from "@/hooks/use-go-back"
 import { useActivePromotionsByBranch } from "@/api/promotions.api"
@@ -42,7 +43,8 @@ export default function DishDetailPage() {
 
   const dishIdNum = dishId ? parseInt(dishId, 10) : undefined
   const { data: dish, isLoading: dishLoading, error: dishError } = useDish(dishIdNum)
-  const { data: optionGroups = [], isLoading: optionGroupsLoading } = useDishOptionGroups(dishIdNum)
+  const optionGroupsQuery = useDishOptionGroups(dishIdNum)
+  const { data: optionGroups, isFetching: optionGroupsLoading } = optionGroupsQuery
 
   // Khách có thể xem trước trang chi tiết món khi phiên còn WAITING_FOR_OPEN
   // (vào từ "Xem trước thực đơn"), nhưng chưa được thêm vào giỏ tới khi nhân
@@ -90,7 +92,7 @@ export default function DishDetailPage() {
   }, [dish, dishError, dishLoading, navigate, qrCode])
 
   // Loading state
-  if (dishLoading || optionGroupsLoading) {
+  if (dishLoading || (!optionGroups && optionGroupsLoading)) {
     return (
       <div className="flex flex-1 items-center justify-center bg-surface-page">
         <div className="flex flex-col items-center gap-3">
@@ -102,13 +104,26 @@ export default function DishDetailPage() {
   }
 
   if (!dish) return null
+  if (!Array.isArray(optionGroups) || optionGroupsQuery.isError) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-surface-page px-5 text-center">
+        <p className="text-sm text-text-secondary">Không tải được tùy chọn món.</p>
+        <Button type="button" onClick={() => void optionGroupsQuery.refetch()}>
+          Thử lại
+        </Button>
+        <Button type="button" variant="outline" onClick={goBack}>
+          Quay lại
+        </Button>
+      </div>
+    )
+  }
 
-  function toggleOptionItem(groupId: number, itemId: number, isRadio: boolean) {
+  function toggleOptionItem(groupId: number, itemId: number, maxSelect: number) {
     setSelectedOptions((prev) => {
       const next = new Map(prev)
       const currentItems = next.get(groupId) || new Set()
 
-      if (isRadio) {
+      if (maxSelect === 1) {
         // Radio behavior: only one selection (maxSelect === 1)
         next.set(groupId, new Set([itemId]))
       } else {
@@ -116,7 +131,7 @@ export default function DishDetailPage() {
         const newItems = new Set(currentItems)
         if (newItems.has(itemId)) {
           newItems.delete(itemId)
-        } else {
+        } else if (newItems.size < maxSelect) {
           newItems.add(itemId)
         }
         next.set(groupId, newItems)
@@ -126,7 +141,7 @@ export default function DishDetailPage() {
   }
 
   function handleAddToCart() {
-    if (!dish) return
+    if (!dish || !optionGroups) return
     // QĐ-09: phiên đã yêu cầu tính tiền thì không gọi thêm món được. Nút đã bị khoá ở dưới;
     // đây là chốt thứ hai phòng khi trạng thái đổi ngay lúc khách đang bấm.
     if (billLocked) {
@@ -146,18 +161,20 @@ export default function DishDetailPage() {
       return
     }
 
-    // Validate required option groups
     for (const group of optionGroups) {
-      if (group.selectionType === "REQUIRED") {
-        const selected = selectedOptions.get(group.optionGroupId)
-        if (!selected || selected.size === 0) {
-          toast({
-            title: "Vui lòng chọn đầy đủ",
-            description: `Bạn cần chọn ${group.optionGroupName}`,
-            variant: "danger",
-          })
-          return
-        }
+      const min = minimumDishOptions(group)
+      const count = selectedOptions.get(group.optionGroupId)?.size ?? 0
+      const groupName = group.optionGroupName || "nhóm tùy chọn này"
+      if (count < min || count > group.maxSelect) {
+        toast({
+          title: "Vui lòng kiểm tra tùy chọn",
+          description:
+            count < min
+              ? `Bạn cần chọn ít nhất ${min} tùy chọn trong ${groupName}.`
+              : `Bạn chỉ được chọn tối đa ${group.maxSelect} tùy chọn trong ${groupName}.`,
+          variant: "danger",
+        })
+        return
       }
     }
 
@@ -273,7 +290,7 @@ export default function DishDetailPage() {
                 group={group}
                 selectedItems={selectedOptions.get(group.optionGroupId) || new Set()}
                 onToggle={(itemId, itemName, itemPrice) => {
-                  toggleOptionItem(group.optionGroupId, itemId, group.maxSelect === 1)
+                  toggleOptionItem(group.optionGroupId, itemId, group.maxSelect)
                   // Store item name and price for building summary and total
                   setOptionItemNames((prev) => new Map(prev).set(itemId, itemName))
                   setOptionItemPrices((prev) => new Map(prev).set(itemId, itemPrice))
@@ -367,7 +384,13 @@ function OptionGroupSection({
   selectedItems: Set<number>
   onToggle: (itemId: number, itemName: string, itemPrice: number) => void
 }) {
-  const { data: items = [], isLoading } = useOptionItemsByGroup(group.optionGroupId)
+  const {
+    data: items = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useOptionItemsByGroup(group.optionGroupId)
+  const isRequired = minimumDishOptions(group) > 0
 
   if (isLoading) {
     return (
@@ -380,9 +403,17 @@ function OptionGroupSection({
     )
   }
 
+  if (isError || (isRequired && items.length === 0)) {
+    return (
+      <div className="mt-5 flex flex-wrap items-center gap-2 text-sm text-text-secondary">
+        <p>Chưa có lựa chọn cho {group.optionGroupName || "nhóm tùy chọn"}.</p>
+        <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
+          Thử lại
+        </Button>
+      </div>
+    )
+  }
   if (items.length === 0) return null
-
-  const isRequired = group.selectionType === "REQUIRED"
   const isRadio = group.maxSelect === 1
 
   return (
@@ -403,6 +434,7 @@ function OptionGroupSection({
                 <button
                   key={item.id}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => onToggle(item.id, item.name, item.extraPrice ?? 0)}
                   className={cn(
                     "flex w-full items-center justify-between gap-3 rounded-md border px-4 py-3 text-left transition-colors",
@@ -443,6 +475,7 @@ function OptionGroupSection({
                   <span className="flex min-w-0 items-center gap-3">
                     <Checkbox
                       checked={isSelected}
+                      disabled={!isSelected && selectedItems.size >= group.maxSelect}
                       onCheckedChange={() => onToggle(item.id, item.name, item.extraPrice ?? 0)}
                     />
                     <span className="truncate text-sm font-medium text-text-primary">

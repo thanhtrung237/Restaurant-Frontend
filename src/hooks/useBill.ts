@@ -43,6 +43,7 @@ export function useBill(tableSessionId?: number, options?: UseBillOptions) {
   const refreshDraft =
     options?.refreshDraft &&
     invoice?.status === "PENDING" &&
+    !invoice.discountApprovalPending &&
     !invoice.quoteShared &&
     (invoice.totalPaid ?? 0) === 0
   const usePreview = !invoice || refreshDraft

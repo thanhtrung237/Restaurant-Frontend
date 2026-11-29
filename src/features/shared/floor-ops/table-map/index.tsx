@@ -30,13 +30,14 @@ import {
   RESTAURANT_ADMIN_PATHS,
 } from "@/app/router/paths"
 import { OpenTableModal } from "../OpenTableModal"
-import { useCashierWaiter } from "@/hooks/use-cashier-waiter"
 import { ReservationModal } from "../ReservationModal"
 import { ReservationListPanel } from "../ReservationListPanel"
 import { cn } from "@/lib/utils"
+import { formatCurrency } from "@/lib/format"
 import {
   useTablesByBranch,
   useOpenSessionsByBranch,
+  useBillPreview,
   useBranch,
 } from "@/features/shared/floor-ops/api"
 import type { DiningTable, TableSession } from "@/types/models"
@@ -60,7 +61,6 @@ interface TableItem extends DiningTable {
   elapsedMinutes?: number
   timeText?: string
   guestCount?: number
-  subtotal?: string
   hasAlert?: boolean
 }
 
@@ -160,7 +160,6 @@ function mergeTableData(tables: DiningTable[], sessions: TableSession[]): TableI
     // Tùy chỉnh subLabel theo trạng thái
     if (displayStatus === "WAITING_OPEN") {
       item.subLabel = "Vừa quét QR"
-      item.subtotal = "—"
     } else if (displayStatus === "AVAILABLE") {
       item.subLabel = "Nhấn để mở bàn"
     } else if (displayStatus === "RESERVED") {
@@ -185,18 +184,56 @@ function mergeTableData(tables: DiningTable[], sessions: TableSession[]): TableI
       }
     }
 
-    // TODO: Tính subtotal từ orders của session (cần API GET /orders/session/{id})
-    // Hiện tại để placeholder
-    if (displayStatus === "OCCUPIED" || displayStatus === "AWAITING_PAYMENT") {
-      item.subtotal = "—"
-    }
-
     return item
   })
 }
 
-/** ORDER_DETAIL theo role — Thu ngân không có màn Order chi tiết (chỉ xem tạm tính). */
+function FloorTableCard({
+  table,
+  disabled,
+  onClick,
+}: {
+  table: TableItem
+  disabled: boolean
+  onClick: () => void
+}) {
+  const session = table.session
+  const billSessionId =
+    session?.status === "SERVING" || session?.status === "WAITING_FOR_PAY" ? session.id : undefined
+  const bill = useBillPreview(billSessionId, { enabled: !disabled, refetchInterval: 30_000 })
+  const total = bill.data?.grandTotal
+  const amount =
+    typeof total === "number" && Number.isFinite(total) ? formatCurrency(total) : undefined
+  const subtotal =
+    billSessionId === undefined
+      ? undefined
+      : (amount ?? (bill.isLoading ? "Đang tải…" : "Chưa có số tiền"))
+
+  return (
+    <TableCard
+      table={table}
+      displayStatus={table.displayStatus}
+      customStatusLabel={table.customStatusLabel}
+      subLabel={table.displayStatus === "AVAILABLE" && disabled ? undefined : table.subLabel}
+      elapsedMinutes={table.elapsedMinutes}
+      timeText={table.timeText}
+      guestCount={table.guestCount}
+      subtotal={subtotal}
+      topRightIcon={
+        table.hasAlert ? (
+          <Bell aria-hidden="true" className="size-3.5 text-brand-primary" />
+        ) : undefined
+      }
+      compactOnMobile
+      disabled={disabled}
+      onClick={onClick}
+    />
+  )
+}
+
+/** Đường dẫn xem đơn món theo vai trò. */
 const ORDER_DETAIL_PATH_BY_ROLE: Partial<Record<string, string>> = {
+  [APP_ROLE.CASHIER]: CASHIER_PATHS.ORDER_DETAIL,
   [APP_ROLE.WAITER]: WAITER_PATHS.ORDER_DETAIL,
   [APP_ROLE.BRANCH_MANAGER]: BRANCH_MANAGER_PATHS.ORDER_DETAIL,
   [APP_ROLE.RESTAURANT_ADMIN]: RESTAURANT_ADMIN_PATHS.ORDER_DETAIL,
@@ -263,7 +300,6 @@ export default function TableMapPage() {
 }
 
 function BranchTableMap({ branchId }: { branchId?: number }) {
-  const { allowed: canAlsoServe } = useCashierWaiter()
   const canReserve = useBranchOperationalPermissions(branchId).can("RESERVE_TABLE")
   const { toast } = useToast()
   const { pathname } = useLocation()
@@ -409,21 +445,11 @@ function BranchTableMap({ branchId }: { branchId?: number }) {
 
     // Mở chi tiết đơn khi cần xem hoặc xử lý món.
     if (table.displayStatus === "OCCUPIED" || table.displayStatus === "AWAITING_PAYMENT") {
-      const orderDetailPath = canAlsoServe
-        ? CASHIER_PATHS.ORDER_DETAIL
-        : role
-          ? ORDER_DETAIL_PATH_BY_ROLE[role]
-          : undefined
+      const orderDetailPath = role ? ORDER_DETAIL_PATH_BY_ROLE[role] : undefined
       if (orderDetailPath && table.session?.id) {
-        // TODO: Cần lấy orderId thực từ session, hiện tạm dùng sessionId
         navigate(generatePath(orderDetailPath, { orderId: String(table.session.id) }))
         return
       }
-      // Thu ngân ở bàn "Đang phục vụ": chỉ xem tạm tính trên sơ đồ bàn, không có Order chi tiết
-      toast({
-        title: table.name,
-        description: `Tạm tính hiện tại: ${table.subtotal ?? "0đ"}.`,
-      })
       return
     }
 
@@ -765,26 +791,9 @@ function BranchTableMap({ branchId }: { branchId?: number }) {
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 lg:gap-4">
                 {area.tables.map((table) => (
-                  <TableCard
+                  <FloorTableCard
                     key={table.id}
                     table={table}
-                    displayStatus={table.displayStatus}
-                    customStatusLabel={table.customStatusLabel}
-                    subLabel={
-                      table.displayStatus === "AVAILABLE" && !canUseTables
-                        ? undefined
-                        : table.subLabel
-                    }
-                    elapsedMinutes={table.elapsedMinutes}
-                    timeText={table.timeText}
-                    guestCount={table.guestCount}
-                    subtotal={table.subtotal}
-                    topRightIcon={
-                      table.hasAlert ? (
-                        <Bell aria-hidden="true" className="size-3.5 text-brand-primary" />
-                      ) : undefined
-                    }
-                    compactOnMobile
                     disabled={!canUseTables}
                     onClick={() => handleTableClick(table, area.label)}
                   />

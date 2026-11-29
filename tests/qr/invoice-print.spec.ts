@@ -64,11 +64,22 @@ test("opens, issues and prints an invoice after bank verification", async ({ pag
     taxCodeUsed: "1234567890",
     grandTotal: amount,
     status,
+    einvoiceIssuedAt: status === "ISSUED" ? "2026-11-21T17:05:00Z" : undefined,
     einvoiceIssuedByName: status === "ISSUED" ? "Nguyễn Minh Anh" : undefined,
     einvoiceIssuedByEmployeeCode: status === "ISSUED" ? "NV045" : undefined,
     totalPaid: status === "PENDING" ? 0 : amount,
     payments:
-      status === "PENDING" ? [] : [{ id: 5, amount, method: "BANK_TRANSFER", bankVerified: true }],
+      status === "PENDING"
+        ? []
+        : [
+            {
+              id: 5,
+              amount,
+              method: "BANK_TRANSFER",
+              bankVerified: true,
+              paidAt: "2026-11-21T23:59:00",
+            },
+          ],
   })
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request()
@@ -160,6 +171,12 @@ test("opens, issues and prints an invoice after bank verification", async ({ pag
   await expect(page).toHaveTitle("T&T POS")
   const printedReceipt = await page.evaluate(() => sessionStorage.getItem("printed-receipt-text"))
   expect(printedReceipt).toContain("Nhân viên bán: Nguyễn Minh Anh")
+  expect(printedReceipt).toContain("Thanh toán: 21/11/2026 23:59")
+  expect(printedReceipt).toContain("Phát hành: 22/11/2026 00:05")
+  await expect(
+    page.getByText("Thanh toán: 21/11/2026 23:59", { exact: true }).first(),
+  ).toBeVisible()
+  await expect(page.getByText("Phát hành: 22/11/2026 00:05", { exact: true }).first()).toBeVisible()
   expect(printedReceipt).not.toMatch(/NV045|Chuyển khoản/)
   expect(issued).toBe(1)
   expect(manualPayments).toBe(0)
@@ -291,6 +308,8 @@ test("groups repeated dishes into a single-page invoice without changing the tot
   await expect(receipt).toContainText("Mang về #12")
   await expect(receipt).toContainText("HD-45")
   await expect(receipt).toContainText("REF-45")
+  await expect(receipt).toContainText("Phát hành: 21/11/2026 13:42")
+  await expect(receipt).not.toContainText("Thanh toán:")
   await expect(receipt).not.toContainText("Mã số thuế")
   await expectAlignedTotals(receipt)
   await expect(receipt.getByText("Nhân viên bán: Nguyễn Minh Anh", { exact: true })).toBeVisible()

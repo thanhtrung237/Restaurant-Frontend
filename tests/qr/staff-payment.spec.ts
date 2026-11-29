@@ -308,14 +308,15 @@ test("cash and QR show the same persisted discount after replacing and removing 
   page,
 }) => {
   await page.addInitScript(() => {
+    const reviewing = sessionStorage.getItem("review-discount") === "true"
     localStorage.setItem(
       "pho-viet-auth",
       JSON.stringify({
         version: 1,
         state: {
-          role: "RESTAURANT_ADMIN",
+          role: reviewing ? "BRANCH_MANAGER" : "CASHIER",
           branchId: 2,
-          account: { id: 1, restaurantId: 1, fullName: "Nhân viên test" },
+          account: { id: reviewing ? 2 : 1, restaurantId: 1, fullName: "Nhân viên test" },
         },
       }),
     )
@@ -325,6 +326,8 @@ test("cash and QR show the same persisted discount after replacing and removing 
   let shared = false
   let approvalPending = false
   const savedAmounts: number[] = []
+  let reviewing = false
+  let proposedDiscount = 0
   let invoiceWrites = 0
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request()
@@ -341,19 +344,22 @@ test("cash and QR show the same persisted discount after replacing and removing 
       return route.fulfill({ status: 204, headers })
     }
     if (path.endsWith("/manual-discounts/invoice/45")) {
-      if (request.method() === "DELETE") {
-        expect(shared).toBe(true)
-        approvalPending = true
-      } else {
-        discount = request.postDataJSON().value
+      proposedDiscount = request.method() === "DELETE" ? 0 : request.postDataJSON().value
+      approvalPending = !reviewing
+      if (reviewing) {
+        discount = proposedDiscount
         savedAmounts.push(discount)
       }
     }
     if (path.endsWith("/approval/true")) {
       expect(request.postDataJSON()).toEqual({ requestId: "approval-45" })
       approvalPending = false
-      discount = 0
+      discount = proposedDiscount
       savedAmounts.push(discount)
+    }
+    if (path.endsWith("/approval/cancel")) {
+      expect(request.postDataJSON()).toEqual({ requestId: "approval-45" })
+      approvalPending = false
     }
     if (request.method() === "POST" && path.endsWith("/invoices")) invoiceWrites += 1
 
@@ -362,11 +368,17 @@ test("cash and QR show the same persisted discount after replacing and removing 
     if (path.endsWith("/table-sessions/12")) data = session
     if (path.endsWith("/branches/2")) data = { id: 2, bankName: "VCB", bankAccountNo: "123456789" }
     if (path.endsWith("/approval"))
-      data = { requestId: "approval-45", requestedBy: 2, reason: "Bỏ chiết khấu toàn hóa đơn" }
+      data = {
+        requestId: "approval-45",
+        requestedBy: 1,
+        type: proposedDiscount ? "FIXED_AMOUNT" : undefined,
+        value: proposedDiscount || undefined,
+        reason: "Điều chỉnh chiết khấu",
+      }
     if (
       path.endsWith("/invoices/session/12") ||
       path.endsWith("/invoice/45") ||
-      path.endsWith("/approval/true")
+      /\/approval\/(true|cancel)$/.test(path)
     ) {
       data = {
         ...invoice,
@@ -393,7 +405,7 @@ test("cash and QR show the same persisted discount after replacing and removing 
   })
 
   await mockSessionRefresh(page)
-  await page.goto("/restaurant-admin/checkout/12")
+  await page.goto("/cashier/checkout/12")
   const cash = page.getByRole("region", { name: "Thanh toán" })
   const discountButton = cash.getByRole("button", { name: "Thay chiết khấu tay" })
   await expect(cash.getByRole("button", { name: /áp khuyến mãi|bỏ khuyến mãi/i })).toHaveCount(0)
@@ -402,11 +414,32 @@ test("cash and QR show the same persisted discount after replacing and removing 
   const dialog = page.getByRole("dialog")
   const input = dialog.getByRole("textbox", { name: "Số tiền giảm (đ)" })
   await expect(input).toHaveValue("")
-  await expect(dialog.getByRole("button", { name: "Lưu chiết khấu mới" })).toBeDisabled()
+  await expect(dialog.getByRole("button", { name: "Gửi duyệt" })).toBeDisabled()
   await input.fill("10.000")
   await dialog.getByRole("textbox", { name: "Lý do (bắt buộc)" }).fill("Điều chỉnh số tiền giảm")
   await expect(dialog.getByText("−10.000đ")).toBeVisible()
-  await dialog.getByRole("button", { name: "Lưu chiết khấu mới" }).click()
+  await dialog.getByRole("button", { name: "Gửi duyệt" }).click()
+  await expect(cash.getByText("Chiết khấu đang chờ quản lý duyệt")).toBeVisible()
+  await expect(discountButton).toHaveText("−15.000đ")
+  await expect(cash.getByRole("button", { name: "Chuyển khoản QR" })).toBeDisabled()
+  await expect(cash.getByRole("button", { name: "In tạm tính có QR" })).toBeDisabled()
+  await expect(cash.getByRole("button", { name: "Thu tiền & phát hành hóa đơn" })).toBeDisabled()
+  await cash.getByRole("button", { name: "Hủy yêu cầu", exact: true }).click()
+  await expect(cash.getByRole("button", { name: "Chuyển khoản QR" })).toBeEnabled()
+  await expect(discountButton).toHaveText("−15.000đ")
+
+  await discountButton.click()
+  await input.fill("10.000")
+  await dialog.getByRole("textbox", { name: "Lý do (bắt buộc)" }).fill("Điều chỉnh số tiền giảm")
+  await dialog.getByRole("button", { name: "Gửi duyệt" }).click()
+  await expect(cash.getByText("Chiết khấu đang chờ quản lý duyệt")).toBeVisible()
+  reviewing = true
+  await page.evaluate(() => sessionStorage.setItem("review-discount", "true"))
+  await page.route("**/api/v1/auth/refresh-token", (route) =>
+    route.fulfill({ json: { data: { accountId: 2, accessToken: "manager-test-token" } } }),
+  )
+  await page.goto("/branch-manager/checkout/12")
+  await cash.getByRole("button", { name: "Duyệt", exact: true }).click()
   await expect(discountButton).toHaveText("−10.000đ")
   await expect(cash.getByText("40.000đ", { exact: true })).toBeVisible()
 
@@ -415,15 +448,18 @@ test("cash and QR show the same persisted discount after replacing and removing 
   await expect(page.getByText("−10.000đ", { exact: true }).first()).toBeVisible()
   await page.goBack()
   await expect(discountButton).toHaveText("−10.000đ")
-  await cash.getByRole("button", { name: "Yêu cầu bỏ chiết khấu tay" }).click()
-  await expect(cash.getByText("Chiết khấu đang chờ quản lý duyệt")).toBeVisible()
-  await expect(discountButton).toHaveText("−10.000đ")
-  await cash.getByRole("button", { name: "Duyệt", exact: true }).click()
+  await discountButton.click()
+  await input.fill("5.000")
+  await dialog.getByRole("textbox", { name: "Lý do (bắt buộc)" }).fill("Quản lý điều chỉnh")
+  await dialog.getByRole("button", { name: "Áp dụng chiết khấu" }).click()
+  await expect(discountButton).toHaveText("−5.000đ")
+  await expect(cash.getByText("Chiết khấu đang chờ quản lý duyệt")).toHaveCount(0)
+  await cash.getByRole("button", { name: "Bỏ chiết khấu tay", exact: true }).click()
   await expect(cash.getByRole("button", { name: "+ Nhập chiết khấu" })).toBeVisible()
   await expect(cash.getByText("50.000đ", { exact: true }).first()).toBeVisible()
   await cash.getByRole("button", { name: "Chuyển khoản QR" }).click()
   await expect(page.getByRole("img", { name: "Mã VietQR chuyển khoản" })).toBeVisible()
   await expect(page.getByText("−10.000đ", { exact: true })).toHaveCount(0)
-  expect(savedAmounts).toEqual([10000, 0])
+  expect(savedAmounts).toEqual([10000, 5000, 0])
   expect(invoiceWrites).toBe(0)
 })

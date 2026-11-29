@@ -217,6 +217,16 @@ test("confirms the QR total and displays the recorded payment time after settlem
   includePaymentTimes = false
   await page.reload()
   await expect(page.getByText("Đã hoàn tất", { exact: true })).toBeVisible()
+
+  await page.getByRole("button", { name: "Hoàn tất", exact: true }).click()
+  await expect(page).toHaveURL("/table")
+  const guide = page.getByRole("heading", { name: "Quét mã QR tại bàn để gọi món" })
+  await expect(guide).toBeVisible()
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("restaurant-guest-credential-v1")),
+  ).toBeNull()
+  await page.reload()
+  await expect(guide).toBeVisible()
 })
 
 async function mockApi(page: Page, info = table, activeSession = session) {
@@ -437,6 +447,117 @@ test("a serving table shows the restaurant and branch name on its menu after rel
   await page.reload()
   await expect(page.getByRole("heading", { name: "Beo Korean · VN Nguyễn Huệ" })).toBeVisible()
   expect(menuBranches).toEqual(["5", "5"])
+
+  await page.setViewportSize({ width: 320, height: 800 })
+  const search = page.getByRole("search", { name: "Tìm món trong thực đơn" })
+  const input = search.getByRole("textbox", { name: "Từ khóa tìm món" })
+  const clear = search.getByRole("button", { name: "Xóa từ khóa" })
+  const submit = search.getByRole("button", { name: "Tìm", exact: true })
+  await input.fill("cơm")
+  const clearBounds = (await clear.boundingBox())!
+  const submitBounds = (await submit.boundingBox())!
+  expect(clearBounds.height).toBeGreaterThanOrEqual(44)
+  expect(submitBounds.height).toBeGreaterThanOrEqual(44)
+  expect(clearBounds.x + clearBounds.width).toBeLessThan(submitBounds.x)
+  await submit.click()
+  await expect(page.getByText('Kết quả tìm kiếm "cơm" (0)')).toBeVisible()
+
+  await clear.click()
+  await expect(input).toHaveValue("")
+  await expect(input).toBeFocused()
+  await expect(page.getByText('Kết quả tìm kiếm "cơm" (0)')).toHaveCount(0)
+  await input.fill("phở")
+  await input.press("Enter")
+  await expect(page.getByText('Kết quả tìm kiếm "phở" (0)')).toBeVisible()
+})
+
+test("requires guest dish options from both add buttons and sends only selected options", async ({
+  page,
+}) => {
+  const menu = "/table/QR-B1-T1/menu"
+  const dish = { id: 7, name: "Phở bò tái", basePrice: 35000, categoryId: 1 }
+  const groups = [
+    {
+      id: 1,
+      dishId: dish.id,
+      optionGroupId: 20,
+      optionGroupName: "Tùy chọn phở",
+      selectionType: "REQUIRED",
+      minSelect: 2,
+      maxSelect: 2,
+    },
+  ]
+  await mockApi(page, table, { ...session, status: "SERVING" })
+  await page.route("**/ws/**", (route) => route.abort())
+  await page.route("**/api/v1/branches/1/menu", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            dishId: dish.id,
+            dishName: dish.name,
+            categoryId: 1,
+            categoryName: "Món chính",
+            effectivePrice: 35000,
+          },
+        ],
+      },
+    }),
+  )
+  await page.route("**/api/v1/dishes/7", (route) => route.fulfill({ json: { data: dish } }))
+  await page.route("**/api/v1/dish-option-groups/dish/7", (route) =>
+    route.fulfill({ json: { data: groups } }),
+  )
+  await page.route("**/api/v1/option-items/group/20", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          { id: 51, name: "Thêm hành", extraPrice: 0 },
+          { id: 52, name: "Thêm rau", extraPrice: 0 },
+          { id: 53, name: "Thêm giá", extraPrice: 0 },
+        ],
+      },
+    }),
+  )
+  const addDish = page.getByRole("button", { name: "Thêm Phở bò tái", exact: true })
+  const addToCart = page.getByRole("button", { name: /Thêm vào giỏ/ })
+  await page.goto(menu)
+  await addDish.click()
+  await expect(page).toHaveURL(/\/dish\/7$/)
+  await addToCart.click()
+  await expect(
+    page.getByText("Bạn cần chọn ít nhất 2 tùy chọn trong Tùy chọn phở.", { exact: true }),
+  ).toBeVisible()
+
+  await page.goto(`${menu}/search`)
+  await page.getByPlaceholder("Tìm món trong thực đơn...").fill("phở")
+  await addDish.click()
+  await expect(page).toHaveURL(/\/dish\/7$/)
+  await page.getByRole("checkbox", { name: "Thêm hành" }).check()
+  await addToCart.click()
+  await expect(
+    page.getByText("Bạn cần chọn ít nhất 2 tùy chọn trong Tùy chọn phở.", { exact: true }),
+  ).toBeVisible()
+  await page.getByRole("checkbox", { name: "Thêm rau" }).check()
+  await expect(page.getByRole("checkbox", { name: "Thêm giá" })).toBeDisabled()
+  await addToCart.click()
+  await expect(page).toHaveURL(/\/menu\/search$/)
+
+  await page.goto("/table/QR-B1-T1/cart")
+  await expect(page.getByText("Thêm hành · Thêm rau", { exact: true })).toBeVisible()
+  await page.route("**/api/v1/orders", (route) => route.fulfill({ json: { data: { id: 91 } } }))
+  const submitted = page.waitForRequest(
+    (request) => request.url().endsWith("/orders") && request.method() === "POST",
+  )
+  await page.getByRole("button", { name: "Gửi món", exact: true }).click()
+  await page
+    .getByRole("dialog", { name: "Gửi món xuống bếp?" })
+    .getByRole("button", { name: "Gửi món", exact: true })
+    .click()
+  expect((await submitted).postDataJSON().items).toEqual([
+    { dishId: 7, quantity: 1, optionItemIds: [51, 52] },
+  ])
+  await expect(page.getByRole("heading", { name: "Đã gửi món!" })).toBeVisible()
 })
 
 test("restores the unsent cart after reload until it expires or the table session changes", async ({

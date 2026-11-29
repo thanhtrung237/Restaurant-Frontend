@@ -3,8 +3,7 @@
  *
  * Luồng chốt bàn:
  *  1. `useTableSession(id)` + `useOrdersBySession(id)` → tổng hợp món của phiên
- *  2. `useCreateManualDiscount()` nếu có chiết khấu tay
- *     (vượt `Branch.discountApprovalThreshold` thì BE bắt buộc có người duyệt)
+ *  2. `useSaveInvoiceDiscount()` để gửi yêu cầu duyệt chiết khấu tay
  *  3. `useCreateInvoice({ branchId, tableSessionId, promotionId?, invoiceNote? })`
  *  4. `useCreatePayment()` — tiền mặt gửi kèm `amountTendered`, BE trả `changeAmount`
  *  5. `useCloseSession(sessionId)`

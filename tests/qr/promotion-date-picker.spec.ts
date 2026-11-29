@@ -1,15 +1,14 @@
 import { expect, test } from "@playwright/test"
 import { mockSessionRefresh } from "./staff-session"
 
-test("edits the promotion dates through the calendar and sends calendar dates to the API", async ({
-  page,
-}) => {
+test("edits the promotion dates and time window using pickers and saves them", async ({ page }) => {
   const promotion = {
     id: 1,
     restaurantId: 1,
     name: "Khuyến mãi tại quán",
     startDate: "2026-03-23",
     endDate: "2026-03-24",
+    timeWindow: "08:10-09:20",
     allBranches: true,
     status: "ACTIVE",
     action: JSON.stringify({ type: "fixed_amount", value: 10000 }),
@@ -72,6 +71,31 @@ test("edits the promotion dates through the calendar and sends calendar dates to
   await endCalendar.getByRole("button", { name: "Ngày 26/03/2026", exact: true }).click()
   await expect(end).toHaveText("26/03/2026")
 
+  const selectTime = async (label: string, hour: string, minute: string) => {
+    const name = `Chọn giờ · ${label}`
+    await page.getByRole("button", { name, exact: true }).click()
+    const picker = page.getByRole("dialog", { name, exact: true })
+    for (const [part, option] of [
+      ["Giờ", hour],
+      ["Phút", minute],
+    ]) {
+      await picker.getByRole("combobox", { name: part, exact: true }).click()
+      await page.getByRole("option", { name: option, exact: true }).click()
+    }
+    await picker.getByRole("button", { name: "Áp dụng", exact: true }).click()
+    await expect(picker).toBeHidden()
+    await expect(page.getByRole("textbox", { name: label, exact: true })).toHaveValue(
+      `${hour}:${minute}`,
+    )
+  }
+
+  await expect(page.getByRole("textbox", { name: "Từ giờ", exact: true })).toHaveValue("08:10")
+  await page.getByRole("button", { name: "Áp dụng cả ngày" }).click()
+  await expect(page.getByRole("textbox", { name: "Từ giờ", exact: true })).toHaveValue("")
+  await expect(page.getByRole("textbox", { name: "Đến giờ", exact: true })).toHaveValue("")
+  await selectTime("Từ giờ", "05", "17")
+  await selectTime("Đến giờ", "07", "59")
+
   const saveRequest = page.waitForRequest(
     (request) =>
       request.method() === "PUT" && new URL(request.url()).pathname.endsWith("/promotions/1"),
@@ -80,5 +104,6 @@ test("edits the promotion dates through the calendar and sends calendar dates to
   expect((await saveRequest).postDataJSON()).toMatchObject({
     startDate: "2026-03-26",
     endDate: "2026-03-26",
+    timeWindow: "05:17-07:59",
   })
 })

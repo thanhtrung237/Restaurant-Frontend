@@ -6,7 +6,7 @@ import {
   vietnamTimestamp,
 } from "@/lib/calendar-range"
 import { INVOICE_STATUS_LABEL, type InvoiceStatus } from "@/types/enums"
-import type { InvoiceListItem } from "@/types/models"
+import type { Invoice, InvoiceListItem } from "@/types/models"
 
 export const PAYMENT_FILTERS = [
   { value: "ALL", label: "Tất cả" },
@@ -98,6 +98,14 @@ export function formatInvoiceDateTime(value?: string) {
   if (!timestamp) return "—"
   const date = calendarDateLabel(timestamp.day)
   return timestamp.time ? `${date} ${timestamp.time}` : date
+}
+
+export function formatInvoicePaidAt(invoice: Invoice) {
+  // The backend returns paidAt as an ISO local date-time in Vietnam.
+  const paidAt = invoice.payments?.reduce<string | undefined>((latest, payment) => {
+    return payment.paidAt && (!latest || payment.paidAt > latest) ? payment.paidAt : latest
+  }, undefined)
+  return formatInvoiceDateTime(paidAt)
 }
 
 function amountParam(value: string | null) {

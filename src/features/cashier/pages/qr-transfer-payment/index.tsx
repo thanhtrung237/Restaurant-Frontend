@@ -94,11 +94,12 @@ function QrTransferPayment({ tableSessionId }: { tableSessionId?: number }) {
     refetchInterval: hasBankConfig ? POLL_INTERVAL_MS : undefined,
   })
   const { data: invoice, isFetched: invoiceFetched } = invoiceQuery
+  const approvalPending = invoice?.discountApprovalPending ?? false
   const invoiceLookupFailed = invoiceQuery.isError
   const qrPaid = invoice?.status === "PAID" || invoice?.status === "ISSUED"
 
   const qrQuery = useInvoiceQrCode(
-    hasBankConfig && invoice?.status === "PENDING" ? invoice.id : undefined,
+    hasBankConfig && !approvalPending && invoice?.status === "PENDING" ? invoice.id : undefined,
   )
   const { data: qrData, error: qrError, refetch: refetchQr } = qrQuery
   const qrAmountChanged = Boolean(
@@ -108,8 +109,15 @@ function QrTransferPayment({ tableSessionId }: { tableSessionId?: number }) {
       qrData.remainingAmount !== (invoice.remainingAmount ?? invoice.grandTotal)),
   )
   React.useEffect(() => {
-    if (qrAmountChanged && invoice?.status === "PENDING") void refetchQr()
-  }, [qrAmountChanged, invoice?.grandTotal, invoice?.remainingAmount, invoice?.status, refetchQr])
+    if (!approvalPending && qrAmountChanged && invoice?.status === "PENDING") void refetchQr()
+  }, [
+    approvalPending,
+    qrAmountChanged,
+    invoice?.grandTotal,
+    invoice?.remainingAmount,
+    invoice?.status,
+    refetchQr,
+  ])
   const isBankAccountNotConfigured =
     (branchQuery.isSuccess && !hasBankConfig) || isApiStatus(qrError, 409)
   const [loadedQrUrl, setLoadedQrUrl] = React.useState("")
@@ -157,7 +165,7 @@ function QrTransferPayment({ tableSessionId }: { tableSessionId?: number }) {
   const [shareError, setShareError] = React.useState<string | null>(null)
   const [shareAttempt, setShareAttempt] = React.useState(0)
   const validQrUrl =
-    hasValidQrData && !qrAmountChanged && session?.status === "WAITING_FOR_PAY"
+    !approvalPending && hasValidQrData && !qrAmountChanged && session?.status === "WAITING_FOR_PAY"
       ? qrData?.qrImageUrl
       : undefined
   const qrInvoiceId = invoice?.id
@@ -554,6 +562,15 @@ function QrTransferPayment({ tableSessionId }: { tableSessionId?: number }) {
           <p role="status" className="mt-4 text-sm text-text-secondary">
             Phiếu tạm tính hiện không còn số tiền phải thu.
           </p>
+        ) : approvalPending ? (
+          <div className="mt-4 space-y-3">
+            <p role="status" className="text-sm text-text-secondary">
+              Chiết khấu đang chờ quản lý duyệt.
+            </p>
+            <Button type="button" variant="outline" onClick={goBackToCash}>
+              Về Chốt bàn
+            </Button>
+          </div>
         ) : isBankAccountNotConfigured || branchQuery.isError ? (
           <div className="mt-4 space-y-3 rounded-card border border-border-default bg-status-warning-subtle px-4 py-4">
             <div role="status" className="space-y-1">

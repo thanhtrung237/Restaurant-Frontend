@@ -85,7 +85,8 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
   const createPaymentMutation = useCreatePayment()
   const saveInvoiceDiscount = useSaveInvoiceDiscount(tableSessionId)
   const { data: currentInvoice, isSuccess: invoiceLoaded } = useInvoiceBySession(tableSessionId, {
-    refetchInterval: (query) => (query.state.data?.status === "PENDING" ? 2500 : false),
+    refetchInterval: (query) =>
+      !query.state.data || query.state.data.status === "PENDING" ? 2500 : false,
   })
   const canReview = role === APP_ROLE.BRANCH_MANAGER || role === APP_ROLE.RESTAURANT_ADMIN
   const approvalPending = currentInvoice?.discountApprovalPending ?? false
@@ -157,6 +158,7 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
         (currentInvoice.totalPaid ?? 0) === 0 &&
         !currentInvoice.eInvoiceRef))
   const canEditDiscount =
+    invoiceLoaded &&
     !emptyTableCheckout &&
     !approvalPending &&
     session?.status === "WAITING_FOR_PAY" &&
@@ -165,6 +167,8 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
   const changeAmount = cashTendered == null ? null : cashTendered - grandTotal
   const canIssueCashInvoice =
     !checkoutBusy &&
+    !approvalPending &&
+    invoiceLoaded &&
     session?.status === "WAITING_FOR_PAY" &&
     grandTotal > 0 &&
     cashTendered !== null &&
@@ -174,7 +178,15 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
   const quickAmounts = [next100k, next500k].filter((amount) => amount > grandTotal)
 
   async function goToQrTransfer(printPrebill = false) {
-    if (!tableSessionId || !paymentPaths || !canSelectQr || checkoutBusy || isSubmittingRef.current)
+    if (
+      !tableSessionId ||
+      !paymentPaths ||
+      !canSelectQr ||
+      !invoiceLoaded ||
+      approvalPending ||
+      checkoutBusy ||
+      isSubmittingRef.current
+    )
       return
     if (draftTotalChanged) {
       if (!effectiveBranchId) return
@@ -238,8 +250,8 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
         title: updated.discountApprovalPending
           ? "Đã gửi yêu cầu duyệt"
           : discount
-            ? "Đã lưu chiết khấu tay"
-            : "Đã bỏ chiết khấu tay",
+            ? "Đã áp dụng chiết khấu"
+            : "Đã bỏ chiết khấu",
         variant: "success",
       })
     } catch (error) {
@@ -254,7 +266,7 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
     }
   }
 
-  async function reviewDiscount(approved: boolean) {
+  async function reviewDiscount(approved: boolean | "cancel") {
     if (!currentInvoice || !approval.data || checkoutBusy) return
     try {
       await decideApproval.mutateAsync({
@@ -265,7 +277,12 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
       setVerifiedTotal(null)
       setCashTendered(null)
       toast({
-        title: approved ? "Đã duyệt. Hãy gửi lại tạm tính mới cho khách." : "Đã từ chối yêu cầu",
+        title:
+          approved === "cancel"
+            ? "Đã hủy yêu cầu"
+            : approved
+              ? "Đã duyệt chiết khấu"
+              : "Đã từ chối yêu cầu",
         variant: "success",
       })
     } catch (error) {
@@ -471,7 +488,7 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
                         type="button"
                         onClick={() => void handleSaveDiscount(null)}
                         className="rounded-full p-0.5 text-text-tertiary hover:bg-surface-muted hover:text-status-danger transition-colors"
-                        aria-label={sharedQuote ? "Yêu cầu bỏ chiết khấu tay" : "Bỏ chiết khấu tay"}
+                        aria-label={canReview ? "Bỏ chiết khấu tay" : "Yêu cầu bỏ chiết khấu tay"}
                         disabled={checkoutBusy}
                       >
                         <Trash2 className="size-3.5" />
@@ -524,23 +541,35 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
                       : "Bỏ chiết khấu hiện tại"}
                 </p>
                 <p className="break-words text-text-secondary">{approval.data.reason}</p>
-                {canReview && approval.data.requestedBy !== currentUser?.id && (
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      disabled={checkoutBusy}
-                      onClick={() => void reviewDiscount(false)}
-                    >
-                      Từ chối
-                    </Button>
-                    <Button disabled={checkoutBusy} onClick={() => void reviewDiscount(true)}>
-                      Duyệt
-                    </Button>
-                  </div>
+                {approval.data.requestedBy === currentUser?.id ? (
+                  <Button
+                    variant="outline"
+                    disabled={checkoutBusy}
+                    onClick={() => void reviewDiscount("cancel")}
+                  >
+                    Hủy yêu cầu
+                  </Button>
+                ) : (
+                  canReview && (
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        disabled={checkoutBusy}
+                        onClick={() => void reviewDiscount(false)}
+                      >
+                        Từ chối
+                      </Button>
+                      <Button disabled={checkoutBusy} onClick={() => void reviewDiscount(true)}>
+                        Duyệt
+                      </Button>
+                    </div>
+                  )
                 )}
               </>
             )}
-            <p className="text-text-secondary">Tổng tiền chỉ đổi sau khi yêu cầu được duyệt.</p>
+            <p className="text-text-secondary">
+              Tổng tiền chỉ đổi sau khi được duyệt. Thanh toán, tạo QR và in tạm tính đang tạm khóa.
+            </p>
           </div>
         )}
 
@@ -556,7 +585,12 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
           selected="CASH"
           transfer={{
             onClick: () => goToQrTransfer(),
-            disabled: checkoutBusy || !canSelectQr || emptyTableCheckout,
+            disabled:
+              checkoutBusy ||
+              !invoiceLoaded ||
+              approvalPending ||
+              !canSelectQr ||
+              emptyTableCheckout,
             "aria-describedby": !canSelectQr ? "checkout-qr-availability" : undefined,
           }}
         />
@@ -565,7 +599,12 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
           variant="outline"
           className="mt-3 w-full"
           disabled={
-            !canSelectQr || checkoutBusy || grandTotal <= 0 || session.status !== "WAITING_FOR_PAY"
+            !canSelectQr ||
+            !invoiceLoaded ||
+            approvalPending ||
+            checkoutBusy ||
+            grandTotal <= 0 ||
+            session.status !== "WAITING_FOR_PAY"
           }
           onClick={() => goToQrTransfer(true)}
         >
@@ -723,7 +762,7 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
         baseAmount={discountBaseAmount}
         replacing={effectiveManualDiscountAmount > 0}
         submitting={savingDiscount}
-        requiresApproval={sharedQuote}
+        requiresApproval={!canReview}
         onSubmit={handleSaveDiscount}
       />
     </div>

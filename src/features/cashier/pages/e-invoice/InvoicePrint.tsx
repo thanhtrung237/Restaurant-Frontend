@@ -41,6 +41,7 @@ export function printInvoiceReceipt() {
 
 export function InvoicePrint({
   invoice,
+  paidAt,
   issuedAt,
   tableName,
   items,
@@ -50,7 +51,8 @@ export function InvoicePrint({
   printedBy,
 }: {
   invoice: Invoice
-  issuedAt: string
+  paidAt?: string
+  issuedAt?: string
   tableName: string
   items: InvoiceLine[]
   amounts: InvoiceAmountRow[]
@@ -81,9 +83,9 @@ export function InvoicePrint({
         <p>{invoice.branchName ?? "Nhà hàng"}</p>
         <h1>{transfer ? "Phiếu tạm tính" : "Hóa đơn thanh toán"}</h1>
         <p>Số hóa đơn {invoice.invoiceNumber}</p>
-        <p>
-          {issuedAt} · {tableName}
-        </p>
+        <p>{transfer && issuedAt ? `${issuedAt} · ${tableName}` : tableName}</p>
+        {!transfer && paidAt && <p>Thanh toán: {paidAt}</p>}
+        {!transfer && issuedAt && <p>Phát hành: {issuedAt}</p>}
         {invoice.eInvoiceRef && <p>Mã tham chiếu {invoice.eInvoiceRef}</p>}
         <p>Nhân viên bán: {seller || "Chưa có thông tin"}</p>
       </header>

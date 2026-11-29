@@ -34,14 +34,20 @@ export function useDecideDiscountApproval(sessionId?: number) {
     }: {
       invoiceId: number
       requestId: string
-      approved: boolean
+      approved: boolean | "cancel"
     }) =>
       apiPost<Invoice>(`/manual-discounts/invoice/${invoiceId}/approval/${approved}`, {
         requestId,
       }),
     onSuccess: async (invoice) => {
+      await qc.cancelQueries({ queryKey: qk.invoices.all })
       if (sessionId !== undefined) qc.setQueryData(qk.invoices.bySession(sessionId), invoice)
-      await qc.invalidateQueries({ queryKey: qk.invoices.all })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: qk.invoices.all }),
+        qc.invalidateQueries({ queryKey: qk.manualDiscounts.byInvoice(invoice.id) }),
+        sessionId !== undefined &&
+          qc.invalidateQueries({ queryKey: qk.tableSessions.billPreview(sessionId) }),
+      ])
     },
   })
 }
@@ -67,14 +73,15 @@ export function useSaveInvoiceDiscount(sessionId?: number) {
       await Promise.all([
         qc.invalidateQueries({ queryKey: qk.invoices.all }),
         qc.invalidateQueries({ queryKey: qk.manualDiscounts.byInvoice(invoice.id) }),
+        sessionId !== undefined &&
+          qc.invalidateQueries({ queryKey: qk.tableSessions.billPreview(sessionId) }),
       ])
     },
   })
 }
 
 /**
- * Chiết khấu tay. Nếu `value` vượt `Branch.discountApprovalThreshold` thì BE yêu cầu
- * người duyệt và ghi `AuditLog` — UI nên hiển thị cảnh báo trước khi submit.
+ * API cũ. Màn Chốt bàn dùng useSaveInvoiceDiscount để gửi yêu cầu duyệt.
  */
 export function createManualDiscount(body: ManualDiscountAddRequest) {
   return apiPost<ManualDiscount>("/manual-discounts", body)

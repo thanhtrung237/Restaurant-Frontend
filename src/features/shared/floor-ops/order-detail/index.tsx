@@ -25,6 +25,7 @@ import { StickyActionBar } from "@/components/layout/StickyActionBar"
 import { useToast } from "@/hooks/use-toast"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { useAuthStore } from "@/stores/auth.store"
+import { useCashierWaiter } from "@/hooks/use-cashier-waiter"
 import { APP_ROLE } from "@/config/roles"
 import { cn } from "@/lib/utils"
 import {
@@ -39,6 +40,7 @@ import { Button } from "@/components/ui/button"
 import { CancelSessionDialog } from "../CancelSessionDialog"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import {
+  useBillPreview,
   useOrdersBySession,
   useOrderDetailsBySession,
   useCancelBeforeKitchen,
@@ -94,6 +96,9 @@ const formatVnd = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`
  *      POST /order-details/{id}/cancel
  */
 export default function OrderDetailPage() {
+  const role = useAuthStore((s) => s.role)
+  const { allowed: canAlsoServe } = useCashierWaiter()
+  const readOnly = role === APP_ROLE.CASHIER && !canAlsoServe
   const navigate = useNavigate()
   const { key: locationKey } = useLocation()
   const [params] = useSearchParams()
@@ -106,7 +111,10 @@ export default function OrderDetailPage() {
 
   // Fetch table session info (làm mới mỗi 1s)
   const { data: session } = useTableSession(tableSessionId, { refetchInterval: 1000 })
-  const { data: sessionInvoice } = useInvoiceBySession(tableSessionId)
+  const { data: sessionInvoice } = useInvoiceBySession(tableSessionId, { enabled: !readOnly })
+  const billPreview = useBillPreview(readOnly ? tableSessionId : undefined, {
+    refetchInterval: 30_000,
+  })
   const closeSessionMutation = useCloseSession()
 
   // Fetch all orders of this session (làm mới mỗi 1s)
@@ -115,11 +123,12 @@ export default function OrderDetailPage() {
   })
 
   // Fetch order details với auto-refresh 1 giây
-  const { data: orderDetails = [], isLoading } = useOrderDetailsBySession(
-    tableSessionId,
-    undefined,
-    { refetchInterval: 1000 },
-  )
+  const {
+    data: orderDetails = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useOrderDetailsBySession(tableSessionId, undefined, { refetchInterval: 1000 })
 
   const cancelMutation = useCancelBeforeKitchen()
   const cancelAfterKitchenMutation = useCancelAfterKitchen()
@@ -131,7 +140,6 @@ export default function OrderDetailPage() {
    * Phục vụ KHÔNG được đóng bàn (cột "Phục vụ" của dòng "Đóng phiên bàn" để trống),
    * nên nút này phải ẩn với vai trò đó ở MỌI kích thước màn hình.
    */
-  const role = useAuthStore((s) => s.role)
   const canCloseTable =
     role === APP_ROLE.CASHIER ||
     role === APP_ROLE.BRANCH_MANAGER ||
@@ -192,10 +200,10 @@ export default function OrderDetailPage() {
               minute: "2-digit",
             })
           : "",
-        items: items.filter((i) => i.status !== "CANCELLED"),
+        items: readOnly ? items : items.filter((i) => i.status !== "CANCELLED"),
       }
     })
-  }, [orderDetails, orders])
+  }, [orderDetails, orders, readOnly])
 
   const hasTargetRound = targetRound > 0 && rounds.some((round) => round.id === targetRound)
   React.useEffect(() => {
@@ -494,7 +502,14 @@ export default function OrderDetailPage() {
   // Đưa tiêu đề lên MobileHeader (biến thể "back" — màn này là màn con).
   // Figma còn có "· Phục vụ: <tên>" nhưng TableSessionResponse của BE KHÔNG trả về
   // người mở phiên, nên không hiển thị được — xem docs/be-issues.md.
-  const headerSubtitle = `${guestCount} khách · Phiên #${sessionCode}`
+  const headerSubtitle = `${guestCount} khách · Phiên #${sessionCode}${readOnly ? " · Chỉ xem" : ""}`
+  const billTotal = billPreview.data?.grandTotal
+  const readOnlyTotal =
+    typeof billTotal === "number" && Number.isFinite(billTotal)
+      ? formatVnd(billTotal)
+      : billPreview.isLoading
+        ? "Đang tải…"
+        : "Chưa có số tiền"
 
   // <md: ba nút phụ trên thanh tiêu đề chuyển vào menu "⋯". Danh sách lọc theo quyền
   // TRƯỚC khi dựng menu, nên vai trò không đủ quyền không thấy mục đó ở bất kỳ đâu.
@@ -545,7 +560,9 @@ export default function OrderDetailPage() {
 
   return (
     <div className="flex flex-1 flex-col min-h-screen bg-surface-page">
-      {tableSessionId ? <GuestJoinCode key={tableSessionId} sessionId={tableSessionId} /> : null}
+      {!readOnly && tableSessionId ? (
+        <GuestJoinCode key={tableSessionId} sessionId={tableSessionId} />
+      ) : null}
       {/* ============================================================
           1. HEADER
           ============================================================ */}
@@ -558,7 +575,7 @@ export default function OrderDetailPage() {
           </span>
         }
         mobileSubtitle={headerSubtitle}
-        mobileHeaderActions={headerOverflow}
+        mobileHeaderActions={readOnly ? undefined : headerOverflow}
         actions={
           <>
             <button
@@ -569,15 +586,17 @@ export default function OrderDetailPage() {
               <ChevronLeft className="size-4" />{" "}
               {session?.takeaway ? "Về đơn mang về" : "Về sơ đồ bàn"}
             </button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsPrintModalOpen(true)}
-              className="h-10 border-border-default px-4 text-text-secondary hover:bg-surface-muted hover:text-text-primary"
-            >
-              In phiếu chế biến
-            </Button>
-            {!session?.takeaway && (
+            {!readOnly && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsPrintModalOpen(true)}
+                className="h-10 border-border-default px-4 text-text-secondary hover:bg-surface-muted hover:text-text-primary"
+              >
+                In phiếu chế biến
+              </Button>
+            )}
+            {!readOnly && !session?.takeaway && (
               <Button
                 type="button"
                 variant="outline"
@@ -601,7 +620,7 @@ export default function OrderDetailPage() {
             )}
             {/* Đóng bàn / Hủy phiên — nhãn và hành vi đổi theo trạng thái phiên.
                 Phục vụ không thấy; Hủy phiên chỉ QL chi nhánh + Quản trị NH. */}
-            {!session?.takeaway && canCloseTable && tableActionMode !== "none" ? (
+            {!readOnly && !session?.takeaway && canCloseTable && tableActionMode !== "none" ? (
               <Button
                 type="button"
                 variant="outline"
@@ -615,7 +634,7 @@ export default function OrderDetailPage() {
         }
       />
 
-      {staffCallId > 0 && (
+      {!readOnly && staffCallId > 0 && (
         <StaffCallNotice notificationId={staffCallId} sessionId={tableSessionId} />
       )}
       <div className="flex flex-1 flex-col gap-6 p-6 max-md:gap-4 max-md:p-4 sm:p-8 lg:flex-row items-start">
@@ -625,6 +644,15 @@ export default function OrderDetailPage() {
         <div className="flex-1 w-full rounded-2xl border border-border-default/60 bg-surface-card p-6 shadow-xs max-md:min-w-0 max-md:p-4">
           {isLoading && rounds.length === 0 ? (
             <p className="text-center text-text-tertiary py-8">Đang tải...</p>
+          ) : readOnly && isError && rounds.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 py-8">
+              <p role="status" className="text-text-secondary">
+                Chưa tải được danh sách món.
+              </p>
+              <Button type="button" variant="outline" onClick={() => void refetch()}>
+                Thử lại
+              </Button>
+            </div>
           ) : rounds.length === 0 ? (
             <p className="text-center text-text-tertiary py-8">Chưa có món nào được gọi</p>
           ) : (
@@ -717,7 +745,9 @@ export default function OrderDetailPage() {
                             ) : null}
                           </div>
 
-                          {phase && (!session?.takeaway || session.status === "SERVING") ? (
+                          {!readOnly &&
+                          phase &&
+                          (!session?.takeaway || session.status === "SERVING") ? (
                             <button
                               type="button"
                               onClick={() => {
@@ -745,12 +775,14 @@ export default function OrderDetailPage() {
           )}
 
           {/* Tổng cộng */}
-          {rounds.length > 0 && (
+          {(readOnly || rounds.length > 0) && (
             <div className="mt-6 pt-5 border-t border-border-default/60 space-y-2">
               <div className="flex items-center justify-between pt-1 border-t border-border-default/30">
-                <span className="text-base font-bold text-text-secondary">Tổng cộng</span>
+                <span className="text-base font-bold text-text-secondary">
+                  {readOnly ? "Tạm tính" : "Tổng cộng"}
+                </span>
                 <span className="text-2xl font-bold text-brand-primary">
-                  {formatVnd(totalAmount)}
+                  {readOnly ? readOnlyTotal : formatVnd(totalAmount)}
                 </span>
               </div>
             </div>
@@ -761,56 +793,60 @@ export default function OrderDetailPage() {
             3. CỘT PHẢI: THAO TÁC
             ============================================================ */}
         {/* Ẩn ở <md: hai nút này đã nằm ở thanh thao tác cố định đáy màn hình */}
-        <div className="hidden w-full shrink-0 md:block lg:w-[380px]">
-          <div className="rounded-2xl border border-border-default/60 bg-surface-card p-6 shadow-xs flex flex-col">
-            <p className="text-sm font-bold text-text-primary">Thao tác nhanh</p>
+        {!readOnly && (
+          <div className="hidden w-full shrink-0 md:block lg:w-[380px]">
+            <div className="rounded-2xl border border-border-default/60 bg-surface-card p-6 shadow-xs flex flex-col">
+              <p className="text-sm font-bold text-text-primary">Thao tác nhanh</p>
 
-            <div className="mt-6 space-y-3">
-              <button
-                type="button"
-                // Route con "add-items" của chính route hiện tại (order/:orderId) — relative
-                // navigate nên tự khớp đúng prefix theo vai trò (/phuc-vu, /quan-ly-chi-nhanh,
-                // /quan-tri-nha-hang) mà KHÔNG cần hardcode. Xem ADD_DISH trong *.paths.ts.
-                onClick={() => navigate("add-items")}
-                disabled={Boolean(session?.takeaway && session.status !== "SERVING")}
-                className="w-full h-12 rounded-xl bg-brand-primary hover:bg-brand-primary-hover active:scale-[0.99] text-text-on-brand font-bold text-sm sm:text-base transition-all shadow-xs cursor-pointer"
-              >
-                {session?.takeaway ? "+ Thêm món vào đơn" : "+ Thêm món vào bàn"}
-              </button>
-              <button
-                type="button"
-                onClick={handleCheckout}
-                disabled={isProcessingPay || Boolean(session?.takeaway && invoiceIssued)}
-                className="w-full h-12 rounded-xl border border-brand-primary bg-surface-card hover:bg-brand-primary-subtle/30 active:scale-[0.99] text-brand-primary font-bold text-sm sm:text-base transition-all shadow-xs cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isProcessingPay ? "Đang xử lý..." : "Thanh Toán"}
-              </button>
+              <div className="mt-6 space-y-3">
+                <button
+                  type="button"
+                  // Route con "add-items" của chính route hiện tại (order/:orderId) — relative
+                  // navigate nên tự khớp đúng prefix theo vai trò (/phuc-vu, /quan-ly-chi-nhanh,
+                  // /quan-tri-nha-hang) mà KHÔNG cần hardcode. Xem ADD_DISH trong *.paths.ts.
+                  onClick={() => navigate("add-items")}
+                  disabled={Boolean(session?.takeaway && session.status !== "SERVING")}
+                  className="w-full h-12 rounded-xl bg-brand-primary hover:bg-brand-primary-hover active:scale-[0.99] text-text-on-brand font-bold text-sm sm:text-base transition-all shadow-xs cursor-pointer"
+                >
+                  {session?.takeaway ? "+ Thêm món vào đơn" : "+ Thêm món vào bàn"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCheckout}
+                  disabled={isProcessingPay || Boolean(session?.takeaway && invoiceIssued)}
+                  className="w-full h-12 rounded-xl border border-brand-primary bg-surface-card hover:bg-brand-primary-subtle/30 active:scale-[0.99] text-brand-primary font-bold text-sm sm:text-base transition-all shadow-xs cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isProcessingPay ? "Đang xử lý..." : "Thanh Toán"}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* <md: hai hành động CHÍNH của màn — "Thêm món" (FR-SRV-04) và "Thanh toán"
           (FR-PAY-01). Hành động phụ nằm ở menu "⋯" trên header. */}
-      <StickyActionBar>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-11 flex-1 border-brand-primary font-bold text-brand-primary"
-          onClick={handleCheckout}
-          disabled={isProcessingPay || Boolean(session?.takeaway && invoiceIssued)}
-        >
-          {isProcessingPay ? "Đang xử lý..." : "Thanh toán"}
-        </Button>
-        <Button
-          type="button"
-          className="h-11 flex-1 font-bold"
-          onClick={() => navigate("add-items")}
-          disabled={Boolean(session?.takeaway && session.status !== "SERVING")}
-        >
-          + Thêm món
-        </Button>
-      </StickyActionBar>
+      {!readOnly && (
+        <StickyActionBar>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 flex-1 border-brand-primary font-bold text-brand-primary"
+            onClick={handleCheckout}
+            disabled={isProcessingPay || Boolean(session?.takeaway && invoiceIssued)}
+          >
+            {isProcessingPay ? "Đang xử lý..." : "Thanh toán"}
+          </Button>
+          <Button
+            type="button"
+            className="h-11 flex-1 font-bold"
+            onClick={() => navigate("add-items")}
+            disabled={Boolean(session?.takeaway && session.status !== "SERVING")}
+          >
+            + Thêm món
+          </Button>
+        </StickyActionBar>
+      )}
 
       {/* ============================================================
           MODAL: IN PHIẾU CHẾ BIẾN (IN PHIẾU BẾP)

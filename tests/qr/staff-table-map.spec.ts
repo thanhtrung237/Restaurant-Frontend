@@ -89,6 +89,7 @@ for (const waiterBranch of [2, 3]) {
     await expect.poll(() => opened).toBe(true)
     await page.getByRole("button", { name: /Bàn 02.*Đang phục vụ/ }).click()
     await expect(page).toHaveURL("/cashier/order/31")
+    await expect(page.getByRole("button", { name: /Thêm món vào bàn/ })).toBeVisible()
     await mockSessionRefresh(page)
     await page.goto("/cashier/table-map")
     await page.getByRole("button", { name: /Bàn 07.*Chờ thanh toán/ }).click()
@@ -154,6 +155,82 @@ async function mockMap(
   })
   return requests
 }
+
+test("shows each active table total and updates it without inventing a missing amount", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.install()
+  await mockMap(page, { role: "CASHIER" })
+  await mockSessionRefresh(page)
+  await page.route("**/api/v1/table-sessions/32", (route) =>
+    route.fulfill({ json: { data: { ...sessions[1], tableName: "Bàn 03" } } }),
+  )
+  await page.route("**/api/v1/order-details/session/32", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id: 1,
+            orderId: 201,
+            dishName: "Phở bò tái",
+            quantity: 2,
+            price: 130000,
+            status: "SERVED",
+            options: [{ id: 1, optionItemName: "Thêm hành", priceSnapshot: 0 }],
+          },
+          { id: 2, orderId: 201, dishName: "Chả giò", quantity: 1, price: 0, status: "CANCELLED" },
+        ],
+      },
+    }),
+  )
+  let servingTotal = 125000
+  let billUnavailable = true
+  const requestedSessions = new Set<number>()
+  await page.route("**/api/v1/table-sessions/*/bill-preview", async (route) => {
+    const path = new URL(route.request().url()).pathname
+    const id = Number(path.split("/").at(-2))
+    requestedSessions.add(id)
+    if (id === 33 && billUnavailable) return route.fulfill({ status: 503, json: {} })
+    return route.fulfill({
+      json: { data: { tableSessionId: id, grandTotal: id === 32 ? servingTotal : 0 } },
+    })
+  })
+  await page.goto("/cashier/table-map")
+
+  const serving = page.getByRole("button", { name: /^Bàn 03/ })
+  const waitingForPay = page.getByRole("button", { name: /^Bàn 07/ })
+  await expect(serving).toContainText(/125\.000\s*₫/)
+  await expect(waitingForPay).toContainText("Chưa có số tiền")
+  await expect(page.getByRole("button", { name: /^Bàn 02/ })).not.toContainText("Tạm tính")
+  await serving.click()
+  await expect(page).toHaveURL("/cashier/order/32")
+  await expect(page.getByText(/Phiên #32 · Chỉ xem/).first()).toBeVisible()
+  await expect(page.getByText("Phở bò tái", { exact: true })).toBeVisible()
+  await expect(page.getByText("x2", { exact: true })).toBeVisible()
+  await expect(page.getByText(/Thêm hành/)).toBeVisible()
+  await expect(page.getByText("Đã phục vụ", { exact: true })).toBeVisible()
+  await expect(page.getByText("Chả giò", { exact: true })).toBeVisible()
+  await expect(page.getByText("125.000đ", { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole("button", {
+      name: /Hủy món|Thêm món|Chuyển \/ Gộp bàn|In phiếu chế biến|Thanh toán/i,
+    }),
+  ).toHaveCount(0)
+
+  await page.setViewportSize({ width: 1440, height: 850 })
+  await page.getByRole("button", { name: "Về sơ đồ bàn" }).click()
+  await expect(serving).toBeVisible()
+
+  servingTotal = 160000
+  billUnavailable = false
+  await page.clock.fastForward(31_000)
+  await expect(serving).toContainText(/160\.000\s*₫/)
+  await expect(waitingForPay.getByText(/^0\s*₫$/)).toBeVisible()
+  expect([...requestedSessions].sort()).toEqual([32, 33])
+  await waitingForPay.click()
+  await expect(page).toHaveURL("/cashier/checkout/33")
+})
 
 async function mockSockJsInfo(page: Page) {
   await page.route(/\/ws\/info(?:\?|$)/, (route) =>

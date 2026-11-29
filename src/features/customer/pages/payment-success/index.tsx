@@ -2,8 +2,9 @@ import * as React from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { Check, Home } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { CUSTOMER_BASE } from "@/app/router/paths/customer.paths"
 import { useInvoiceBySession } from "@/api/invoices.api"
-import { formatInvoiceDateTime } from "@/features/shared/invoices/invoice-filters"
+import { formatInvoicePaidAt } from "@/features/shared/invoices/invoice-filters"
 import { useCustomerSessionStore } from "@/features/customer/store/session.store"
 import { useCustomerPaymentStore } from "@/features/customer/store/payment.store"
 import { formatVnd } from "@/features/customer/lib/pricing"
@@ -24,13 +25,7 @@ export default function PaymentSuccessPage() {
   const tableName = tableSession?.tableName || "Bàn"
   const { data: invoice } = useInvoiceBySession(tableSession?.id, { staleTime: 0 })
   const isSettled = invoice?.status === "PAID" || invoice?.status === "ISSUED"
-  // paidAt uses the backend's ISO local date-time, so the latest value sorts last.
-  const paidAt = isSettled
-    ? invoice.payments?.reduce<string | undefined>((latest, payment) => {
-        return payment.paidAt && (!latest || payment.paidAt > latest) ? payment.paidAt : latest
-      }, undefined)
-    : undefined
-  const paidAtLabel = formatInvoiceDateTime(paidAt)
+  const paidAtLabel = isSettled ? formatInvoicePaidAt(invoice) : "—"
 
   const paymentAmount = useCustomerPaymentStore((s) => s.amount)
   const paymentMethod = useCustomerPaymentStore((s) => s.method)
@@ -53,13 +48,9 @@ export default function PaymentSuccessPage() {
   }, [paymentMethod])
 
   function handleFinish() {
-    // Clear toàn bộ session và payment state
     clearSession()
     resetPayment()
-
-    // Navigate về trang chủ hoặc close tab
-    // Trong context mobile web, có thể hiển thị hướng dẫn đóng tab
-    navigate("/", { replace: true })
+    navigate(CUSTOMER_BASE, { replace: true })
   }
 
   // function handleReview() {

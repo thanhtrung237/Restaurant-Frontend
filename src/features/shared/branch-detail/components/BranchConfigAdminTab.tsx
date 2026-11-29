@@ -38,16 +38,14 @@ export const BranchConfigAdminTab: React.FC<BranchConfigAdminTabProps> = ({
     config.serviceFeeRate < 0 || config.serviceFeeRate > 100
       ? "Phí dịch vụ phải từ 0-100%."
       : undefined
-  const thresholdError =
-    config.discountApprovalThreshold < 0 ? "Ngưỡng duyệt chiết khấu phải ≥ 0." : undefined
 
-  const hasError = Boolean(vatError || feeError || thresholdError)
+  const hasError = Boolean(vatError || feeError)
 
   const handleSaveClick = () => {
     if (hasError) {
       toast({
         title: "Chưa lưu được",
-        description: vatError ?? feeError ?? thresholdError ?? "",
+        description: vatError ?? feeError ?? "",
         variant: "danger",
       })
       return
@@ -157,32 +155,6 @@ export const BranchConfigAdminTab: React.FC<BranchConfigAdminTabProps> = ({
             </div>
             <p className="mt-1.5 text-xs text-text-tertiary">
               Nếu bật, VAT sẽ tính trên (món + phí dịch vụ). Nếu tắt, VAT chỉ tính trên món.
-            </p>
-          </FormField>
-
-          {/* Ngưỡng duyệt chiết khấu */}
-          <FormField
-            label="Ngưỡng duyệt chiết khấu (đ)"
-            htmlFor="admin-discount-threshold"
-            error={!readOnly ? thresholdError : undefined}
-          >
-            <Input
-              id="admin-discount-threshold"
-              type="number"
-              min={0}
-              step={1000}
-              value={config.discountApprovalThreshold}
-              onChange={(e) =>
-                onConfigChange({
-                  ...config,
-                  discountApprovalThreshold: parseFloat(e.target.value) || 0,
-                })
-              }
-              placeholder="100000"
-              disabled={readOnly}
-            />
-            <p className="mt-1.5 text-xs text-text-tertiary">
-              Chiết khấu tay &ge; ngưỡng này cần Quản lý chi nhánh duyệt.
             </p>
           </FormField>
 
