@@ -71,11 +71,15 @@ export function ResetPasswordModal({
   )
 }
 
-function ResetPasswordForm({
+export function ResetPasswordForm({
   onSubmit,
   onClose,
   isSaving,
-}: Pick<ResetPasswordModalProps, "onSubmit" | "onClose"> & { isSaving: boolean }) {
+  error,
+}: Pick<ResetPasswordModalProps, "onSubmit" | "onClose"> & {
+  isSaving: boolean
+  error?: string
+}) {
   const {
     register,
     handleSubmit,
@@ -130,6 +134,11 @@ function ResetPasswordForm({
         này cho nhân viên và nhắc họ tự đổi.
       </p>
 
+      {error && (
+        <p role="alert" className="text-sm text-status-danger">
+          {error}
+        </p>
+      )}
       <DialogFooter className="gap-2 sm:gap-2">
         <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
           Huỷ

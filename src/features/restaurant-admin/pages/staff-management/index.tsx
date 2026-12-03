@@ -166,14 +166,21 @@ export default function StaffManagementPage() {
 
     try {
       if (editing) {
+        const emailChanged = data.email !== (editing.email ?? "")
         const infoChanged =
           data.fullName !== editing.fullName ||
+          emailChanged ||
           data.phone !== (editing.phone ?? undefined) ||
           data.hireDate !== (editing.hireDate ?? undefined)
         if (infoChanged) {
           await updateAccount.mutateAsync({
             id: editing.id,
-            body: { fullName: data.fullName, phone: data.phone, hireDate: data.hireDate },
+            body: {
+              fullName: data.fullName,
+              email: emailChanged ? data.email : undefined,
+              phone: data.phone,
+              hireDate: data.hireDate,
+            },
           })
         }
         for (const assignmentId of data.assignmentIdsToRemove) {
@@ -197,6 +204,7 @@ export default function StaffManagementPage() {
         restaurantId,
         fullName: data.fullName,
         username: data.username,
+        email: data.email || undefined,
         phone: data.phone,
         hireDate: data.hireDate,
         password: data.password ?? "",

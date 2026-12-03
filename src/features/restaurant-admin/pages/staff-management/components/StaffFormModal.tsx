@@ -78,6 +78,14 @@ function buildSchema(roles: RoleOption[], isEdit: boolean, requireHireDate: bool
         .trim()
         .min(1, "Vui lòng nhập tên đăng nhập")
         .max(50, "Tên đăng nhập không được vượt quá 50 ký tự"),
+      email: z
+        .string()
+        .trim()
+        .max(100, "Email không được vượt quá 100 ký tự")
+        .refine(
+          (value) => value === "" || z.email().safeParse(value).success,
+          "Email không hợp lệ",
+        ),
       phone: z
         .string()
         .trim()
@@ -154,6 +162,7 @@ export interface StaffAssignmentDraft {
 export interface StaffFormSubmitData {
   fullName: string
   username: string
+  email: string
   phone?: string
   hireDate?: string
   /** Chỉ có khi tạo mới. */
@@ -285,6 +294,7 @@ function StaffForm({
     defaultValues: {
       fullName: initialData?.fullName ?? "",
       username: initialData?.username ?? "",
+      email: initialData?.email ?? "",
       phone: initialData?.phone ?? "",
       hireDate: initialData?.hireDate ?? "",
       password: "",
@@ -318,6 +328,7 @@ function StaffForm({
     await onSave({
       fullName: values.fullName.trim(),
       username: values.username.trim(),
+      email: values.email,
       phone: values.phone || undefined,
       hireDate: values.hireDate || undefined,
       password: isEdit ? undefined : values.password,
@@ -409,6 +420,17 @@ function StaffForm({
           />
         </FormField>
       </div>
+
+      <FormField label="Email" htmlFor="staff-email" error={errors.email?.message}>
+        <Input
+          id="staff-email"
+          type="email"
+          autoComplete="email"
+          maxLength={100}
+          placeholder="Nhập email (tùy chọn)"
+          {...register("email")}
+        />
+      </FormField>
 
       {isEdit ? (
         <FormField label="Mật khẩu">

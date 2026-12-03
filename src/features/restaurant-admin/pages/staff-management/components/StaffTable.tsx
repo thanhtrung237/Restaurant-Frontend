@@ -98,10 +98,42 @@ export const StaffTable: React.FC<StaffTableProps> = ({
   disableReasonOf,
 }) => {
   const actions = { onEdit, onToggleStatus, onResetPassword, disableReasonOf }
+  return (
+    <StaffDirectoryTable
+      staffMembers={staffMembers}
+      isLoading={isLoading}
+      renderActions={(staff) => <StaffRowActions staff={staff} {...actions} />}
+      renderUnassigned={(staff) => <NoAssignmentCell staff={staff} onAssignRole={onAssignRole} />}
+    />
+  )
+}
+
+type StaffTableRow = Pick<
+  StaffRow,
+  "id" | "fullName" | "employeeCode" | "username" | "initials" | "roles" | "branches" | "status"
+>
+
+export function StaffDirectoryTable<Row extends StaffTableRow>({
+  staffMembers,
+  isLoading = false,
+  renderActions,
+  renderUnassigned,
+}: {
+  staffMembers: Row[]
+  isLoading?: boolean
+  renderActions: (staff: Row) => React.ReactNode
+  renderUnassigned?: (staff: Row) => React.ReactNode
+}) {
   const emptyTitle = isLoading ? "Đang tải danh sách nhân viên…" : "Không tìm thấy nhân viên"
   const emptyDescription = isLoading
     ? "Vui lòng chờ trong giây lát."
     : "Thử đổi từ khoá tìm kiếm hoặc tắt bớt bộ lọc."
+  const renderRoles = (staff: Row) =>
+    staff.roles.length === 0 && renderUnassigned ? (
+      renderUnassigned(staff)
+    ) : (
+      <ChipRow chips={staff.roles} />
+    )
 
   return (
     <>
@@ -133,7 +165,7 @@ export const StaffTable: React.FC<StaffTableProps> = ({
                     </p>
                   </div>
 
-                  <StaffRowActions staff={staff} {...actions} />
+                  {renderActions(staff)}
                 </div>
 
                 <div className="mt-3 space-y-2 border-t border-gray-100 pt-3">
@@ -141,11 +173,7 @@ export const StaffTable: React.FC<StaffTableProps> = ({
                   <div className="flex flex-col gap-1.5 text-xs text-gray-500">
                     <span className="flex flex-wrap items-center gap-1.5">
                       <span className="shrink-0">Vai trò:</span>
-                      {staff.roles.length === 0 ? (
-                        <NoAssignmentCell staff={staff} onAssignRole={onAssignRole} />
-                      ) : (
-                        <ChipRow chips={staff.roles} />
-                      )}
+                      {renderRoles(staff)}
                     </span>
                     <span className="flex flex-wrap items-center gap-1.5">
                       <span className="shrink-0">Chi nhánh:</span>
@@ -210,13 +238,7 @@ export const StaffTable: React.FC<StaffTableProps> = ({
 
                     <td className="px-4 py-4 font-normal text-gray-700">{staff.username}</td>
 
-                    <td className="px-4 py-4">
-                      {staff.roles.length === 0 ? (
-                        <NoAssignmentCell staff={staff} onAssignRole={onAssignRole} />
-                      ) : (
-                        <ChipRow chips={staff.roles} />
-                      )}
-                    </td>
+                    <td className="px-4 py-4">{renderRoles(staff)}</td>
 
                     <td className="px-4 py-4">
                       <ChipRow chips={staff.branches} />
@@ -227,9 +249,7 @@ export const StaffTable: React.FC<StaffTableProps> = ({
                     </td>
 
                     <td className="py-4 pr-6 pl-4">
-                      <div className="flex items-center justify-end">
-                        <StaffRowActions staff={staff} {...actions} />
-                      </div>
+                      <div className="flex items-center justify-end">{renderActions(staff)}</div>
                     </td>
                   </tr>
                 ))

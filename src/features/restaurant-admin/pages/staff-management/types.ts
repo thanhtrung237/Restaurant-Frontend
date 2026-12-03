@@ -20,6 +20,7 @@ export interface StaffRow {
   /** accountId — khoá của DÒNG, vì một dòng là một tài khoản. */
   id: number
   fullName: string
+  email?: string
   employeeCode: string
   username: string
   phone?: string

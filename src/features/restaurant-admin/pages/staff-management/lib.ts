@@ -59,6 +59,7 @@ export function toStaffRow(account: Account): StaffRow {
     fullName: account.fullName,
     employeeCode: account.employeeCode,
     username: account.username,
+    email: account.email,
     phone: account.phone,
     hireDate: account.hireDate,
     status: account.status,

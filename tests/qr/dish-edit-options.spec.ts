@@ -57,6 +57,11 @@ test("editing a dish loads saved options and can add, remove and relink groups",
     if (path === "/dishes/8" && method === "PUT") data = dish
     if (path === "/categories/restaurant/1") data = [category]
     if (path === "/option-groups/restaurant/1") data = groups
+    if (path === "/option-items/group/20")
+      data = [
+        { id: 40, optionGroupId: 20, name: "Thêm hành", extraPrice: 0 },
+        { id: 41, optionGroupId: 20, name: "Thêm bò", extraPrice: 10000 },
+      ]
     if (path === "/dish-option-groups/dish/8") {
       await initialRead
       data = Array.from(links, ([optionGroupId, id]) => ({ id, dishId: 8, optionGroupId }))
@@ -79,6 +84,17 @@ test("editing a dish loads saved options and can add, remove and relink groups",
 
   await mockSessionRefresh(page)
   await page.goto("/restaurant-admin/menu")
+  await page.getByRole("button", { name: "Thêm món", exact: true }).click()
+  const addDialog = page.getByRole("dialog", { name: "Thêm món" })
+  const preview = addDialog.getByRole("list", { name: "Lựa chọn của Topping", exact: true })
+  await expect(preview.getByText("Thêm hành")).toBeVisible()
+  await expect(preview.getByText("Thêm bò")).toBeVisible()
+  await expect(preview.getByText("+10.000đ")).toBeVisible()
+  await expect(addDialog.getByText("Chưa có lựa chọn")).toBeVisible()
+  await expect(addDialog.getByRole("checkbox", { name: "Topping", exact: true })).not.toBeChecked()
+  await addDialog.getByRole("button", { name: "Huỷ", exact: true }).click()
+  await expect(addDialog).toBeHidden()
+
   const edit = page.getByRole("button", { name: "Chỉnh sửa món: Tàu hủ" })
   const dialog = page.getByRole("dialog", { name: "Sửa món" })
   const save = dialog.getByRole("button", { name: "Lưu thay đổi" })

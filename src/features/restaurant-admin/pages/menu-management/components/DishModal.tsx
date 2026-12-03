@@ -26,10 +26,12 @@ import {
 import { KITCHEN_STATION_OPTIONS } from "@/config/kitchen-stations"
 import { useUploadDishImage } from "@/api/upload.api"
 import { useOptionGroupsByRestaurant } from "@/api/option-groups.api"
+import { useOptionItemsByGroup } from "@/api/option-items.api"
 import { useDishOptionGroups } from "@/api/dish-option-groups.api"
 import { useAuthStore } from "@/stores/auth.store"
 import { APP_ROLE } from "@/config/roles"
 import { getErrorMessage } from "@/lib/http"
+import { cn } from "@/lib/utils"
 import { useToast } from "@/hooks/use-toast"
 import type { Category, Dish, OptionGroup } from "@/types/models"
 
@@ -435,35 +437,16 @@ function DishForm({
               : 'Chưa có nhóm tùy chọn nào trong nhà hàng. Bạn có thể tạo thêm ở tab "Tùy chọn món".'}
           </p>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
-            {availableOptionGroups.map((group: OptionGroup) => {
-              const isChecked = selectedOptionGroupIds.includes(group.id)
-              return (
-                <label
-                  key={group.id}
-                  className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer ${
-                    isChecked
-                      ? "border-brand-primary bg-brand-primary-subtle/30 shadow-2xs"
-                      : "border-border-default bg-surface-card hover:bg-surface-muted/60"
-                  }`}
-                >
-                  <Checkbox
-                    aria-label={group.name}
-                    checked={isChecked}
-                    disabled={busy}
-                    onCheckedChange={() => toggleOptionGroup(group.id)}
-                    className="data-[state=checked]:bg-brand-primary data-[state=checked]:border-brand-primary cursor-pointer"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-text-primary truncate">{group.name}</p>
-                    <p className="text-[10px] text-text-tertiary">
-                      {group.selectionType === "REQUIRED" ? "Bắt buộc" : "Tùy chọn"} · Tối đa{" "}
-                      {group.maxSelect}
-                    </p>
-                  </div>
-                </label>
-              )
-            })}
+          <div className="grid grid-cols-1 items-start gap-2.5 sm:grid-cols-2">
+            {availableOptionGroups.map((group) => (
+              <DishOptionGroupCard
+                key={group.id}
+                group={group}
+                checked={selectedOptionGroupIds.includes(group.id)}
+                disabled={busy}
+                onToggle={() => toggleOptionGroup(group.id)}
+              />
+            ))}
           </div>
         )}
       </div>
@@ -541,5 +524,84 @@ function DishForm({
         </Button>
       </DialogFooter>
     </form>
+  )
+}
+
+function DishOptionGroupCard({
+  group,
+  checked,
+  disabled,
+  onToggle,
+}: {
+  group: OptionGroup
+  checked: boolean
+  disabled: boolean
+  onToggle: () => void
+}) {
+  const options = useOptionItemsByGroup(group.id)
+
+  return (
+    <div
+      className={cn(
+        "min-w-0 rounded-xl border bg-surface-card transition-colors",
+        checked ? "border-brand-primary/55" : "border-border-default",
+      )}
+    >
+      <label
+        className={cn(
+          "flex min-h-12 items-center gap-2.5 rounded-t-xl px-3 py-2.5",
+          checked && "bg-brand-primary-subtle",
+          !disabled && "cursor-pointer hover:bg-brand-primary-subtle/60",
+        )}
+      >
+        <Checkbox
+          aria-label={group.name}
+          checked={checked}
+          disabled={disabled}
+          onCheckedChange={onToggle}
+        />
+        <div className="min-w-0 flex-1">
+          <p className="break-words text-sm font-bold text-text-primary">{group.name}</p>
+          <p className="mt-0.5 text-xs text-text-secondary">
+            {group.selectionType === "REQUIRED" ? "Bắt buộc" : "Tùy chọn"} · Tối đa{" "}
+            {group.maxSelect}
+          </p>
+        </div>
+      </label>
+
+      <div className="border-t border-border-default/70 px-3 py-2.5">
+        {options.isLoading ? (
+          <p className="text-xs text-text-secondary">Đang tải lựa chọn…</p>
+        ) : options.isError ? (
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="h-auto whitespace-normal p-0 text-left text-xs"
+            onClick={() => void options.refetch()}
+          >
+            Không tải được lựa chọn · Thử lại
+          </Button>
+        ) : options.data?.length ? (
+          <ul aria-label={`Lựa chọn của ${group.name}`} className="flex flex-wrap gap-1.5">
+            {options.data.map((item) => (
+              <li
+                key={item.id}
+                className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1 rounded-lg bg-surface-muted px-2 py-1 text-xs text-text-primary"
+              >
+                <span className="min-w-0 wrap-anywhere">{item.name}</span>
+                {Number(item.extraPrice) > 0 && (
+                  <span className="whitespace-nowrap font-semibold text-brand-primary">
+                    +{Number(item.extraPrice).toLocaleString("vi-VN")}đ
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-text-secondary">Chưa có lựa chọn</p>
+        )}
+      </div>
+    </div>
   )
 }

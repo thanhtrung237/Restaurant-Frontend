@@ -1,15 +1,41 @@
-import { useRef, useState } from "react"
-import { Plus, Search } from "lucide-react"
-import { branchStaffRoles, useBranchStaff, type BranchStaffMember } from "@/api/branch-staff.api"
+import { useLayoutEffect, useRef, useState } from "react"
+import { MoreHorizontal, Pencil, Plus, Search, Shield, UserMinus } from "lucide-react"
+import {
+  branchStaffRoles,
+  useBranchStaff,
+  useBranchStaffDetail,
+  useChangeBranchStaffAccount,
+  type BranchStaffMember,
+} from "@/api/branch-staff.api"
 import { useBranch } from "@/api/branches.api"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
+import { IconButton } from "@/components/ui/icon-button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { ResetPasswordForm } from "@/features/restaurant-admin/pages/staff-management/components/ResetPasswordModal"
+import { useToast } from "@/hooks/use-toast"
 import { Input } from "@/components/ui/input"
 import { StaffNavigationTabs } from "@/features/restaurant-admin/pages/staff-management/components/StaffTabs"
 import { getErrorMessage } from "@/lib/http"
-import { cn } from "@/lib/utils"
+import { formatDateForDisplay } from "@/lib/promotion-format"
+import { StaffDirectoryTable } from "@/features/restaurant-admin/pages/staff-management/components/StaffTable"
+import { initialsOf } from "@/features/restaurant-admin/pages/staff-management/lib"
 import { useAuthStore } from "@/stores/auth.store"
 import { BranchStaffDialog } from "./BranchStaffDialog"
+import { BranchStaffProfileForm } from "./BranchStaffProfileForm"
 
 const roleNames: Record<string, string> = {
   ...branchStaffRoles,
@@ -28,9 +54,30 @@ export default function BranchStaffPage() {
 function BranchStaff({ branchId }: { branchId: number }) {
   const branch = useBranch(branchId)
   const staff = useBranchStaff(branchId)
+  const accountChange = useChangeBranchStaffAccount(branchId)
+  const { toast } = useToast()
+  const [employeeToRemove, setEmployeeToRemove] = useState<BranchStaffMember | null>(null)
+
+  async function removeEmployee() {
+    if (!employeeToRemove || accountChange.isPending) return
+    try {
+      await accountChange.mutateAsync({ id: employeeToRemove.id, kind: "remove" })
+      toast({ title: "Đã gỡ nhân viên khỏi chi nhánh", variant: "success" })
+      setEmployeeToRemove(null)
+    } catch (error) {
+      toast({
+        title: "Chưa gỡ được nhân viên",
+        description: getErrorMessage(error),
+        variant: "danger",
+      })
+    }
+  }
   const [search, setSearch] = useState("")
   const [dialog, setDialog] = useState<"create" | BranchStaffMember | null>(null)
+  const [profileId, setProfileId] = useState<number | null>(null)
+  const detailOpener = useRef<HTMLButtonElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
+  const branchActive = branch.data?.status === "ACTIVE"
   const branchName = branch.data?.name ?? "chi nhánh này"
   const term = search.trim().toLocaleLowerCase("vi")
   const rows = (staff.data ?? []).filter((employee) =>
@@ -50,6 +97,62 @@ function BranchStaff({ branchId }: { branchId: number }) {
       <Plus className="size-4" /> Thêm nhân viên
     </Button>
   )
+
+  function renderRowActions(employee: BranchStaffMember) {
+    return (
+      <div className="flex shrink-0 items-center gap-1.5">
+        {branchActive && employee.accountManageable && (
+          <IconButton
+            variant="row"
+            size="row"
+            className="cursor-pointer focus-visible:ring-2 focus-visible:ring-brand-primary/50"
+            title="Chỉnh sửa nhân viên"
+            aria-label={`Chỉnh sửa ${employee.fullName}`}
+            onClick={(event) => {
+              detailOpener.current = event.currentTarget
+              setProfileId(employee.id)
+            }}
+          >
+            <Pencil aria-hidden="true" />
+          </IconButton>
+        )}
+        {branchActive && (employee.editable || employee.removable) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton
+                variant="row"
+                size="row"
+                className="cursor-pointer focus-visible:ring-2 focus-visible:ring-brand-primary/50"
+                title="Thao tác khác"
+                aria-label={`Thao tác khác cho ${employee.fullName}`}
+                onClick={(event) => {
+                  opener.current = event.currentTarget
+                }}
+              >
+                <MoreHorizontal aria-hidden="true" />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="right" className="w-52">
+              {employee.editable && (
+                <DropdownMenuItem icon={<Shield />} onClick={() => setDialog(employee)}>
+                  Đổi vai trò
+                </DropdownMenuItem>
+              )}
+              {employee.removable && (
+                <DropdownMenuItem
+                  icon={<UserMinus />}
+                  variant="danger"
+                  onClick={() => setEmployeeToRemove(employee)}
+                >
+                  Gỡ khỏi chi nhánh
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="flex min-h-full flex-col bg-surface-ground">
@@ -114,73 +217,71 @@ function BranchStaff({ branchId }: { branchId: number }) {
               : "Chi nhánh chưa có nhân viên được phân công."}
           </p>
         ) : (
-          <section
-            aria-label="Danh sách nhân viên chi nhánh"
-            className="overflow-hidden rounded-card border border-border-default bg-surface-card"
-          >
-            <div
-              aria-hidden
-              className="hidden grid-cols-[2fr_1.4fr_1fr_8.5rem] gap-4 border-b border-border-default bg-surface-muted px-5 py-3 text-xs font-semibold text-text-secondary lg:grid"
-            >
-              <span>Nhân viên</span>
-              <span>Vai trò tại chi nhánh</span>
-              <span>Trạng thái</span>
-              <span />
-            </div>
-            <ul className="divide-y divide-border-default">
-              {rows.map((employee) => (
-                <li
-                  key={employee.id}
-                  className="grid gap-2 px-5 py-3 lg:grid-cols-[2fr_1.4fr_1fr_8.5rem] lg:items-center lg:gap-4"
-                >
-                  <div className="min-w-0 break-words">
-                    <p className="font-semibold">{employee.fullName}</p>
-                    <p className="text-sm text-text-secondary">
-                      {employee.employeeCode} · {employee.username}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {employee.roles.map((role) => (
-                      <span
-                        key={role}
-                        className="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium"
-                      >
-                        {roleNames[role] ?? role}
-                      </span>
-                    ))}
-                  </div>
-                  <div>
-                    <span
-                      className={cn(
-                        "rounded-full px-2.5 py-1 text-xs font-medium",
-                        employee.status === "ACTIVE"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-surface-muted text-text-secondary",
-                      )}
-                    >
-                      {employee.status === "ACTIVE" ? "Đang hoạt động" : "Đã vô hiệu hóa"}
-                    </span>
-                  </div>
-                  {employee.editable && branch.data?.status === "ACTIVE" && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="justify-self-start lg:justify-self-end"
-                      aria-label={`Đổi vai trò cho ${employee.fullName}`}
-                      onClick={(event) => {
-                        opener.current = event.currentTarget
-                        setDialog(employee)
-                      }}
-                    >
-                      Đổi vai trò
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
+          <section aria-label="Danh sách nhân viên chi nhánh">
+            <StaffDirectoryTable
+              staffMembers={rows.map((employee) => ({
+                ...employee,
+                employee,
+                initials: initialsOf(employee.fullName),
+                roles: employee.roles.map((role) => ({
+                  key: role,
+                  label: roleNames[role] ?? role,
+                })),
+                branches: branch.data?.name
+                  ? [{ key: String(branchId), label: branch.data.name }]
+                  : [],
+              }))}
+              renderActions={({ employee }) => renderRowActions(employee)}
+            />
           </section>
         )}
       </div>
+      {profileId !== null && (
+        <BranchStaffDetailDialog
+          branchId={branchId}
+          branchName={branchName}
+          employeeId={profileId}
+          branchActive={branchActive}
+          onClose={() => setProfileId(null)}
+          restoreFocus={() => detailOpener.current?.focus()}
+        />
+      )}
+      {employeeToRemove && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !accountChange.isPending) setEmployeeToRemove(null)
+          }}
+        >
+          <DialogContent className="sm:max-w-[440px]">
+            <DialogHeader>
+              <DialogTitle>Gỡ khỏi chi nhánh</DialogTitle>
+              <DialogDescription>
+                {employeeToRemove.fullName} · {branchName}
+              </DialogDescription>
+            </DialogHeader>
+            <p className="text-sm text-text-secondary">
+              Nhân viên sẽ mất quyền tại chi nhánh này. Lịch sử hóa đơn và hoạt động được giữ lại.
+            </p>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                disabled={accountChange.isPending}
+                onClick={() => setEmployeeToRemove(null)}
+              >
+                Hủy
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={accountChange.isPending}
+                onClick={() => void removeEmployee()}
+              >
+                {accountChange.isPending ? "Đang gỡ…" : "Gỡ khỏi chi nhánh"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       {dialog && (
         <BranchStaffDialog
           branchId={branchId}
@@ -195,5 +296,173 @@ function BranchStaff({ branchId }: { branchId: number }) {
         />
       )}
     </div>
+  )
+}
+
+function BranchStaffDetailDialog({
+  branchId,
+  branchName,
+  employeeId,
+  branchActive,
+  onClose,
+  restoreFocus,
+}: {
+  branchId: number
+  branchName: string
+  employeeId: number
+  branchActive: boolean
+  onClose: () => void
+  restoreFocus: () => void
+}) {
+  const [editing, setEditing] = useState(true)
+  const [saved, setSaved] = useState(false)
+  const [resettingPassword, setResettingPassword] = useState(false)
+  const [passwordReset, setPasswordReset] = useState(false)
+  const restoreEditFocus = useRef(false)
+  const resetTrigger = useRef<HTMLButtonElement>(null)
+  const detail = useBranchStaffDetail(branchId, employeeId)
+  const accountChange = useChangeBranchStaffAccount(branchId)
+  const canEdit = branchActive && detail.data?.employee.accountManageable
+  const roleLabels = detail.data?.employee.roles.map((role) => roleNames[role] ?? role) ?? []
+  const fields = detail.data
+    ? [
+        ["Mã nhân viên", detail.data.employee.employeeCode],
+        ["Tên đăng nhập", detail.data.employee.username],
+        ["Số điện thoại", detail.data.phone],
+        ["Email", detail.data.email],
+        ["Ngày vào làm", detail.data.hireDate && formatDateForDisplay(detail.data.hireDate)],
+        [
+          "Trạng thái",
+          detail.data.employee.status === "ACTIVE" ? "Đang hoạt động" : "Đã vô hiệu hóa",
+        ],
+        ["Vai trò tại chi nhánh", roleLabels.join(", ")],
+      ]
+    : []
+
+  useLayoutEffect(() => {
+    if (!resettingPassword) resetTrigger.current?.focus()
+  }, [resettingPassword])
+
+  function closeReset() {
+    if (!accountChange.isPending) setResettingPassword(false)
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (open) return
+        if (resettingPassword) closeReset()
+        else onClose()
+      }}
+    >
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          restoreFocus()
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>
+            {resettingPassword
+              ? "Đặt lại mật khẩu"
+              : editing && canEdit
+                ? "Sửa hồ sơ nhân viên"
+                : "Chi tiết nhân viên"}
+          </DialogTitle>
+          <DialogDescription>
+            {resettingPassword && detail.data
+              ? `Đặt mật khẩu mới cho ${detail.data.employee.fullName}.`
+              : branchName}
+          </DialogDescription>
+        </DialogHeader>
+        {detail.isPending && (
+          <p role="status" className="text-sm">
+            Đang tải hồ sơ…
+          </p>
+        )}
+        {detail.isError && (
+          <p role="alert" className="text-sm text-status-danger">
+            {getErrorMessage(detail.error)}
+          </p>
+        )}
+        {detail.isSuccess && editing && canEdit && (
+          <div hidden={resettingPassword}>
+            <BranchStaffProfileForm
+              branchId={branchId}
+              branchName={branchName}
+              roleLabels={roleLabels}
+              detail={detail.data}
+              passwordReset={passwordReset}
+              onResetPassword={(button) => {
+                resetTrigger.current = button
+                accountChange.reset()
+                setPasswordReset(false)
+                setResettingPassword(true)
+              }}
+              onDone={(updated = false) => {
+                restoreEditFocus.current = true
+                setSaved(updated)
+                setEditing(false)
+              }}
+            />
+          </div>
+        )}
+        {resettingPassword && (
+          <ResetPasswordForm
+            isSaving={accountChange.isPending}
+            error={accountChange.isError ? getErrorMessage(accountChange.error) : undefined}
+            onClose={closeReset}
+            onSubmit={async (password) => {
+              try {
+                await accountChange.mutateAsync({ id: employeeId, kind: "password", password })
+                setPasswordReset(true)
+                setResettingPassword(false)
+              } catch {
+                // The mutation error is rendered in the form.
+              }
+            }}
+          />
+        )}
+        {detail.isSuccess && (!editing || !canEdit) && (
+          <div className="space-y-4">
+            <h3 className="text-base font-semibold">{detail.data.employee.fullName}</h3>
+            <dl className="grid grid-cols-2 gap-4 rounded-card border border-border-default bg-surface-muted p-4">
+              {fields.map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-xs text-text-secondary">{label}</dt>
+                  <dd className="mt-1 text-sm font-medium">{value || "Chưa cập nhật"}</dd>
+                </div>
+              ))}
+            </dl>
+            {saved && (
+              <p role="status" className="text-sm text-emerald-700">
+                Đã lưu hồ sơ nhân viên.
+              </p>
+            )}
+            {canEdit && (
+              <DialogFooter>
+                <Button
+                  ref={(button) => {
+                    if (button && restoreEditFocus.current) {
+                      restoreEditFocus.current = false
+                      button.focus()
+                    }
+                  }}
+                  onClick={() => {
+                    setSaved(false)
+                    setPasswordReset(false)
+                    setEditing(true)
+                  }}
+                >
+                  <Pencil className="size-4" aria-hidden="true" />
+                  Sửa hồ sơ
+                </Button>
+              </DialogFooter>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }

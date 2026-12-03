@@ -2,7 +2,10 @@ import { expect, test } from "@playwright/test"
 import { mockSessionRefresh } from "./staff-session"
 import type { BranchStaffMember } from "../../src/api/branch-staff.api"
 
-test("restaurant administrator can choose and save a hire date on mobile", async ({ page }) => {
+test("restaurant administrator can save a hire date and manage employee email on mobile", async ({
+  page,
+}) => {
+  let employee: Record<string, unknown> | undefined
   await page.setViewportSize({ width: 375, height: 812 })
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -25,8 +28,15 @@ test("restaurant administrator can choose and save a hire date on mobile", async
     let data: unknown = []
     if (path.endsWith("/roles/restaurant/1"))
       data = [{ id: 2, name: "Quản lý", scope: "RESTAURANT" }]
-    if (path.endsWith("/accounts") && request.method() === "POST")
-      data = { id: 2, employeeCode: "NV002", ...request.postDataJSON() }
+    if (path.endsWith("/accounts") && request.method() === "POST") {
+      employee = { id: 2, employeeCode: "NV002", status: "ACTIVE", ...request.postDataJSON() }
+      data = employee
+    }
+    if (path.endsWith("/accounts/restaurant/1")) data = employee ? [employee] : []
+    if (path.endsWith("/accounts/2") && request.method() === "PUT") {
+      employee = { ...employee, ...request.postDataJSON() }
+      data = employee
+    }
     return route.fulfill({ json: { data } })
   })
   await mockSessionRefresh(page)
@@ -37,6 +47,7 @@ test("restaurant administrator can choose and save a hire date on mobile", async
   await form.getByLabel(/Họ và tên/).fill("Nhân viên kiểm thử")
   await form.getByLabel(/Tên đăng nhập/).fill("employee_test")
   await form.getByLabel(/Số điện thoại/).fill("0321234567")
+  await form.getByLabel("Email", { exact: true }).fill("employee@example.com")
   await form.getByLabel(/Mật khẩu tạm thời/).fill("Start789!")
   await form.getByRole("button", { name: "Thêm phân công" }).click()
   await form.locator("#assignment-role-0").click()
@@ -60,11 +71,26 @@ test("restaurant administrator can choose and save a hire date on mobile", async
     (request) => request.method() === "POST" && request.url().endsWith("/accounts"),
   )
   await form.getByRole("button", { name: "Lưu nhân viên" }).click()
-  expect((await saved).postDataJSON()).toMatchObject({ hireDate: "2027-07-07" })
+  expect((await saved).postDataJSON()).toMatchObject({
+    hireDate: "2027-07-07",
+    email: "employee@example.com",
+  })
   await expect(form).toBeHidden()
+
+  await page.getByRole("button", { name: "Chỉnh sửa Nhân viên kiểm thử" }).click()
+  const edit = page.getByRole("dialog", { name: "Sửa nhân viên" })
+  const email = edit.getByLabel("Email", { exact: true })
+  await expect(email).toHaveValue("employee@example.com")
+  await email.clear()
+  const updated = page.waitForRequest(
+    (request) => request.method() === "PUT" && request.url().endsWith("/accounts/2"),
+  )
+  await edit.getByRole("button", { name: "Lưu thay đổi" }).click()
+  expect((await updated).postDataJSON()).toMatchObject({ email: "" })
+  await expect(edit).toBeHidden()
 })
 
-test("branch manager creates staff and changes their branch roles", async ({ page }) => {
+test("branch manager manages employee roles and account access", async ({ page }) => {
   const branch = { id: 10, restaurantId: 1, name: "Chi nhánh Quận 1", status: "ACTIVE" }
   const manager: BranchStaffMember = {
     id: 1,
@@ -76,6 +102,7 @@ test("branch manager creates staff and changes their branch roles", async ({ pag
     editable: false,
   }
   let staff: BranchStaffMember | undefined
+  let staffEmail: string | null = null
   const writes: { path: string; body: unknown }[] = []
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => {
@@ -100,7 +127,7 @@ test("branch manager creates staff and changes their branch roles", async ({ pag
     const headers = {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Headers": "*",
-      "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
     }
     if (method === "OPTIONS") return route.fulfill({ status: 204, headers })
     let data: unknown = []
@@ -120,6 +147,9 @@ test("branch manager creates staff and changes their branch roles", async ({ pag
         employeeCode: "NV002",
         status: "ACTIVE",
         editable: true,
+        accountManageable: true,
+        removable: true,
+        viewable: true,
       }
       data = staff
     }
@@ -129,6 +159,21 @@ test("branch manager creates staff and changes their branch roles", async ({ pag
       staff = { ...staff, roles: body.roles }
       data = staff
     }
+    if (path === "/branches/10/staff/2/password" && method === "PUT" && staff) {
+      writes.push({ path, body: request.postDataJSON() })
+      data = staff
+    }
+    if (path === "/branches/10/staff/2" && method === "GET" && staff) {
+      data = { employee: staff, phone: "0321234567", email: staffEmail, hireDate: "2026-11-25" }
+    }
+    if (path === "/branches/10/staff/2/profile" && method === "PUT" && staff) {
+      staffEmail = request.postDataJSON().email
+      data = { employee: staff, phone: "0321234567", email: staffEmail, hireDate: "2026-11-25" }
+    }
+    if (path === "/branches/10/staff/2" && method === "DELETE") {
+      staff = undefined
+      return route.fulfill({ headers, status: 204 })
+    }
     return route.fulfill({ headers, json: { data } })
   })
 
@@ -136,9 +181,12 @@ test("branch manager creates staff and changes their branch roles", async ({ pag
   await page.goto("/branch-manager/staff")
   await expect(page.getByRole("link", { name: "Nhân viên", exact: true })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Nhân viên chi nhánh" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Đổi vai trò cho Quản lý kiểm thử" })).toHaveCount(
-    0,
-  )
+  const directory = page.getByRole("region", { name: "Danh sách nhân viên chi nhánh" })
+  const table = directory.getByRole("table")
+  await expect(table.getByRole("columnheader", { name: "Tên đăng nhập" })).toBeVisible()
+  await expect(table.getByRole("columnheader", { name: "Chi nhánh" })).toBeVisible()
+  await expect(table.getByRole("cell", { name: "Chi nhánh Quận 1" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Chỉnh sửa Quản lý kiểm thử" })).toHaveCount(0)
   await page.getByRole("button", { name: "Thêm nhân viên" }).click()
   const create = page.getByRole("dialog", { name: "Thêm nhân viên" })
   await expect(
@@ -161,11 +209,39 @@ test("branch manager creates staff and changes their branch roles", async ({ pag
   await expect(create.getByText(/đầu số di động Việt Nam/)).toBeVisible()
   await create.getByLabel("Số điện thoại").fill("0321234567")
   await create.getByRole("button", { name: "Tạo tài khoản" }).click()
-  const change = page.getByRole("button", { name: "Đổi vai trò cho Nhân viên mới" })
+  const change = page.getByRole("button", { name: "Thao tác khác cho Nhân viên mới" })
   await expect(change).toBeVisible()
 
   await page.setViewportSize({ width: 390, height: 844 })
+  await expect(table).toBeHidden()
+  const pencil = page.getByRole("button", { name: "Chỉnh sửa Nhân viên mới" })
+  await expect(pencil).toHaveText("")
+  const detail = page.getByRole("dialog", { name: "Chi tiết nhân viên" })
+  await pencil.click()
+  const editProfile = page.getByRole("dialog", { name: "Sửa hồ sơ nhân viên" })
+  await expect(editProfile.getByLabel("Họ và tên")).toHaveValue("Nhân viên mới")
+  await expect(editProfile.getByLabel("Mã nhân viên")).toHaveValue("NV002")
+  await expect(editProfile.getByLabel("Tên đăng nhập")).toHaveValue("new_staff")
+  await expect(editProfile.getByLabel("Tên đăng nhập")).not.toBeEditable()
+  await expect(editProfile.getByLabel("Số điện thoại")).toHaveValue("0321234567")
+  await expect(
+    editProfile.getByRole("button", { name: /Ngày vào làm.*25\/11\/2026/ }),
+  ).toBeVisible()
+  await expect(editProfile.getByText("Phục vụ", { exact: true })).toBeVisible()
+  await expect(editProfile.getByText("Đang hoạt động", { exact: true })).toBeVisible()
+  await editProfile.getByLabel("Email").fill("employee@example.com")
+  await editProfile.getByRole("button", { name: "Lưu hồ sơ" }).click()
+  await expect(detail.getByText("employee@example.com")).toBeVisible()
+  await expect(detail.getByRole("button", { name: "Sửa hồ sơ" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(detail).toBeHidden()
+  await expect(pencil).toBeFocused()
+
   await change.click()
+  await expect(page.getByRole("button", { name: "Xem chi tiết", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Đặt lại mật khẩu" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Tạm khóa|Mở khóa)$/ })).toHaveCount(0)
+  await page.getByRole("button", { name: "Đổi vai trò" }).click()
   const edit = page.getByRole("dialog", { name: "Đổi vai trò" })
   const waiter = edit.getByRole("checkbox", { name: "Phục vụ" })
   await expect(waiter).toBeChecked()
@@ -175,9 +251,7 @@ test("branch manager creates staff and changes their branch roles", async ({ pag
   await edit.getByRole("button", { name: "Lưu vai trò" }).click()
   await expect(edit).toBeHidden()
   await page.getByRole("textbox", { name: "Tìm nhân viên" }).fill("NV002")
-  await expect(
-    page.getByRole("region", { name: "Danh sách nhân viên chi nhánh" }).getByText("Thu ngân"),
-  ).toBeVisible()
+  await expect(directory.getByRole("listitem").getByText("Thu ngân")).toBeVisible()
   expect(writes).toEqual([
     {
       path: "/branches/10/staff",
@@ -191,4 +265,27 @@ test("branch manager creates staff and changes their branch roles", async ({ pag
     },
     { path: "/branches/10/staff/2/roles", body: { expected: ["WAITER"], roles: ["CASHIER"] } },
   ])
+
+  await pencil.click()
+  await editProfile.getByLabel("Email").fill("draft@example.com")
+  await editProfile.getByRole("button", { name: "Đặt lại mật khẩu" }).click()
+  const reset = page.getByRole("dialog", { name: "Đặt lại mật khẩu" })
+  await reset.locator("#reset-new-password").fill("New789Password!")
+  await reset.locator("#reset-confirm-password").fill("New789Password!")
+  await reset.getByRole("button", { name: "Đặt lại mật khẩu" }).click()
+  await expect(reset).toBeHidden()
+  await expect(editProfile.getByText("Đã đặt lại mật khẩu.")).toBeVisible()
+  await expect(editProfile.getByLabel("Email")).toHaveValue("draft@example.com")
+  await editProfile.getByRole("button", { name: "Hủy" }).click()
+  await detail.getByRole("button", { name: "Đóng" }).click()
+  expect(writes.slice(2)).toEqual([
+    { path: "/branches/10/staff/2/password", body: { password: "New789Password!" } },
+  ])
+
+  await change.click()
+  await page.getByRole("button", { name: "Gỡ khỏi chi nhánh" }).click()
+  const remove = page.getByRole("dialog", { name: "Gỡ khỏi chi nhánh" })
+  await remove.getByRole("button", { name: "Gỡ khỏi chi nhánh" }).click()
+  await expect(remove).toBeHidden()
+  await expect(change).toBeHidden()
 })
