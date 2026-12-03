@@ -7,6 +7,7 @@ import { ACCOUNT_STATUS_LABEL, type StaffChip, type StaffRow } from "../types"
 
 interface StaffTableProps extends StaffRowActionHandlers {
   staffMembers: StaffRow[]
+  totalStaff?: number
   isLoading?: boolean
   /** Mở modal Sửa ngay tại phần phân công — dùng cho tài khoản chưa được gán vai trò nào. */
   onAssignRole: (staff: StaffRow) => void
@@ -90,6 +91,7 @@ function NoAssignmentCell({
  */
 export const StaffTable: React.FC<StaffTableProps> = ({
   staffMembers,
+  totalStaff,
   isLoading = false,
   onEdit,
   onToggleStatus,
@@ -101,6 +103,7 @@ export const StaffTable: React.FC<StaffTableProps> = ({
   return (
     <StaffDirectoryTable
       staffMembers={staffMembers}
+      totalStaff={totalStaff}
       isLoading={isLoading}
       renderActions={(staff) => <StaffRowActions staff={staff} {...actions} />}
       renderUnassigned={(staff) => <NoAssignmentCell staff={staff} onAssignRole={onAssignRole} />}
@@ -115,11 +118,13 @@ type StaffTableRow = Pick<
 
 export function StaffDirectoryTable<Row extends StaffTableRow>({
   staffMembers,
+  totalStaff,
   isLoading = false,
   renderActions,
   renderUnassigned,
 }: {
   staffMembers: Row[]
+  totalStaff?: number
   isLoading?: boolean
   renderActions: (staff: Row) => React.ReactNode
   renderUnassigned?: (staff: Row) => React.ReactNode
@@ -128,6 +133,13 @@ export function StaffDirectoryTable<Row extends StaffTableRow>({
   const emptyDescription = isLoading
     ? "Vui lòng chờ trong giây lát."
     : "Thử đổi từ khoá tìm kiếm hoặc tắt bớt bộ lọc."
+  const visibleCount = staffMembers.length
+  const staffCount =
+    !isLoading && totalStaff !== undefined
+      ? visibleCount === totalStaff
+        ? `${totalStaff} nhân viên`
+        : `Hiển thị ${visibleCount} / ${totalStaff} nhân viên`
+      : null
   const renderRoles = (staff: Row) =>
     staff.roles.length === 0 && renderUnassigned ? (
       renderUnassigned(staff)
@@ -185,6 +197,7 @@ export function StaffDirectoryTable<Row extends StaffTableRow>({
             ))}
           </ul>
         )}
+        {staffCount && <p className="mt-3 text-center text-xs text-text-tertiary">{staffCount}</p>}
       </div>
 
       {/* ===== md+: bảng đủ cột như thiết kế PC ===== */}
@@ -257,6 +270,11 @@ export function StaffDirectoryTable<Row extends StaffTableRow>({
             </tbody>
           </table>
         </div>
+        {staffCount && (
+          <div className="border-t border-border-default/60 bg-surface-muted/20 px-5 py-3 text-xs text-text-tertiary">
+            {staffCount}
+          </div>
+        )}
       </div>
     </>
   )

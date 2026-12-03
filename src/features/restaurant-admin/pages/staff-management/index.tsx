@@ -90,7 +90,10 @@ export default function StaffManagementPage() {
     toast({ title, description: getErrorMessage(error), variant: "danger" })
   }
 
-  const allRows = useMemo(() => (accountsQuery.data ?? []).map(toStaffRow), [accountsQuery.data])
+  const allRows = useMemo(
+    () => (accountsQuery.data ?? []).map(toStaffRow).sort((first, second) => first.id - second.id),
+    [accountsQuery.data],
+  )
 
   const branchOptions = useMemo<StaffFilterOption[]>(
     () => [
@@ -343,6 +346,7 @@ export default function StaffManagementPage() {
 
           <StaffTable
             staffMembers={filteredStaff}
+            totalStaff={accountsQuery.data?.length}
             isLoading={accountsQuery.isLoading}
             onEdit={handleEditStaff}
             onAssignRole={handleEditStaff}
