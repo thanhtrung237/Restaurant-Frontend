@@ -10,16 +10,23 @@ import {
   Info,
   Clock,
 } from "lucide-react"
-import type { AnomalyAlert, AnomalyReportResponse } from "@/types/models"
+import type { AnomalyAlert, AnomalyReportResponse, InvestigationWindow } from "@/types/models"
 import { cn } from "@/lib/utils"
+import { AnomalyInvestigationPanel } from "./AnomalyInvestigationPanel"
 
 interface AnomalyAlertCardProps {
   data?: AnomalyReportResponse
   isLoading?: boolean
   onActionClick?: (alert: AnomalyAlert) => void
+  investigationWindow?: InvestigationWindow
 }
 
-export function AnomalyAlertCard({ data, isLoading, onActionClick }: AnomalyAlertCardProps) {
+export function AnomalyAlertCard({
+  data,
+  isLoading,
+  onActionClick,
+  investigationWindow,
+}: AnomalyAlertCardProps) {
   const [currentIndex, setCurrentIndex] = React.useState(0)
   const [showAiDetails, setShowAiDetails] = React.useState(true)
 
@@ -176,16 +183,18 @@ export function AnomalyAlertCard({ data, isLoading, onActionClick }: AnomalyAler
           </div>
 
           {/* Action button */}
-          <div className="shrink-0 self-end md:self-center">
-            <button
-              type="button"
-              onClick={() => currentAlert && onActionClick?.(currentAlert)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border-default bg-surface px-3.5 py-1.5 text-xs font-semibold text-text-primary shadow-2xs hover:bg-surface-muted transition-colors cursor-pointer"
-            >
-              Xem báo cáo kiểm tra
-              <ArrowRight className="size-3 text-text-tertiary" />
-            </button>
-          </div>
+          {onActionClick && (
+            <div className="shrink-0 self-end md:self-center">
+              <button
+                type="button"
+                onClick={() => currentAlert && onActionClick?.(currentAlert)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border-default bg-surface px-3.5 py-1.5 text-xs font-semibold text-text-primary shadow-2xs hover:bg-surface-muted transition-colors cursor-pointer"
+              >
+                Xem báo cáo kiểm tra
+                <ArrowRight className="size-3 text-text-tertiary" />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* AI Insight Box */}
@@ -225,6 +234,14 @@ export function AnomalyAlertCard({ data, isLoading, onActionClick }: AnomalyAler
               </div>
             )}
           </div>
+        )}
+        {currentAlert && investigationWindow && (
+          <AnomalyInvestigationPanel
+            key={JSON.stringify([currentAlert.id, investigationWindow])}
+            alertId={currentAlert.id}
+            invoiceId={currentAlert.metrics?.invoiceId}
+            window={investigationWindow}
+          />
         )}
       </div>
 

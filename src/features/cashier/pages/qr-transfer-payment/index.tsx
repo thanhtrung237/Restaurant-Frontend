@@ -40,6 +40,7 @@ import { CheckoutLines } from "../checkout/CheckoutLines"
 import { qk } from "@/lib/query-keys"
 import { InvoicePrint, printInvoiceReceipt, type InvoiceAmountRow } from "../e-invoice/InvoicePrint"
 import { groupInvoiceLines } from "../e-invoice/invoice-lines"
+import { isFullyPaidByVerifiedTransfer } from "../e-invoice/verified-transfer"
 
 const formatVnd = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`
 
@@ -92,6 +93,7 @@ function QrTransferPayment({ tableSessionId }: { tableSessionId?: number }) {
   // thật lấy từ backend, poll liên tục — không dùng state cục bộ nào khác.
   const invoiceQuery = useInvoiceBySession(tableSessionId, {
     refetchInterval: hasBankConfig ? POLL_INTERVAL_MS : undefined,
+    refetchIntervalInBackground: true,
   })
   const { data: invoice, isFetched: invoiceFetched } = invoiceQuery
   const approvalPending = invoice?.discountApprovalPending ?? false
@@ -308,8 +310,7 @@ function QrTransferPayment({ tableSessionId }: { tableSessionId?: number }) {
     }
   }, [qrPaid, grandTotal, toast])
 
-  const bankVerifiedInvoiceId =
-    qrPaid && invoice?.payments?.some((payment) => payment.bankVerified) ? invoice.id : undefined
+  const bankVerifiedInvoiceId = isFullyPaidByVerifiedTransfer(invoice) ? invoice.id : undefined
   React.useEffect(() => {
     if (bankVerifiedInvoiceId == null || !paymentPaths) return
     navigate(generatePath(paymentPaths.E_INVOICE, { invoiceId: String(bankVerifiedInvoiceId) }), {

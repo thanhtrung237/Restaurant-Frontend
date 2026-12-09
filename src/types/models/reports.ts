@@ -116,3 +116,38 @@ export interface AnomalyReportResponse {
   aiExecutiveSummary?: string
   evaluatedAt: string
 }
+
+export interface InvestigationWindow {
+  branchIds: number[]
+  from: string
+  to: string
+}
+
+export interface AnomalyInvestigation {
+  id: number
+  alertId: string
+  branchId: number
+  status: "RUNNING" | "DONE" | "FAILED"
+  trigger: "MANUAL" | "SCHEDULED"
+  windowFrom: string
+  windowTo: string
+  startedAt: string
+  errorMessage?: string | null
+  result?: {
+    mode: "LLM" | "FALLBACK"
+    verdict: "LIKELY_FRAUD" | "SUSPICIOUS" | "LIKELY_BENIGN" | "INSUFFICIENT_DATA"
+    confidence: number
+    summary: string
+    evidence: { fact: string; tool: string; entityRef: string }[]
+    benignExplanations: string[]
+    recommendedActions: string[]
+    limitations: string[]
+    toolTrace: {
+      tool: string
+      arguments: Record<string, number | string>
+      durationMs: number
+      summary: string
+      truncated: boolean
+    }[]
+  } | null
+}

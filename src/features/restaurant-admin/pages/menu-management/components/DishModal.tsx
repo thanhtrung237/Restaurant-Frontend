@@ -2,7 +2,7 @@ import * as React from "react"
 import { useForm, useWatch, Controller } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { ImagePlus, Loader2, X, Layers } from "lucide-react"
+import { ImagePlus, Loader2, X, Layers, Sparkles } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -24,7 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { KITCHEN_STATION_OPTIONS } from "@/config/kitchen-stations"
-import { useUploadDishImage } from "@/api/upload.api"
+import { generateDishImage, useUploadDishImage } from "@/api/upload.api"
 import { useOptionGroupsByRestaurant } from "@/api/option-groups.api"
 import { useOptionItemsByGroup } from "@/api/option-items.api"
 import { useDishOptionGroups } from "@/api/dish-option-groups.api"
@@ -65,6 +65,7 @@ const dishSchema = z.object({
   soldByWeight: z.boolean(),
   description: z.string().trim().max(1000, "Mô tả quá dài"),
   imageUrl: z.string().trim().max(500, "Đường dẫn ảnh quá dài"),
+  aiImage: z.boolean(),
 })
 
 export type DishFormValues = z.infer<typeof dishSchema>
@@ -77,6 +78,7 @@ export interface DishSubmitData {
   soldByWeight: boolean
   description?: string
   imageUrl?: string
+  aiImage: boolean
   /** ID chi nhánh nếu tạo món riêng cho chi nhánh. Undefined = toàn nhà hàng */
   branchId?: number
   /** Danh sách ID nhóm tùy chọn áp dụng cho món (Requirement 5) */
@@ -161,6 +163,7 @@ function DishForm({
     control,
     handleSubmit,
     setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<DishFormValues>({
     resolver: zodResolver(dishSchema),
@@ -172,6 +175,7 @@ function DishForm({
       soldByWeight: initialData?.soldByWeight ?? false,
       description: initialData?.description ?? "",
       imageUrl: initialData?.imageUrl ?? "",
+      aiImage: initialData?.aiImage ?? false,
     },
   })
 
@@ -179,6 +183,13 @@ function DishForm({
   // hoá được (cảnh báo react(incompatible-library)), `useWatch` là hook đăng ký theo tên.
   const soldByWeight = useWatch({ control, name: "soldByWeight" })
   const imageUrl = useWatch({ control, name: "imageUrl" })
+  const aiImage = useWatch({ control, name: "aiImage" })
+  const [imageToolsOpen, setImageToolsOpen] = React.useState(false)
+  const [imageStyle, setImageStyle] = React.useState("")
+  const [preview, setPreview] = React.useState<string>()
+  const [selectedPreview, setSelectedPreview] = React.useState<string>()
+  const [generating, setGenerating] = React.useState(false)
+  const [generationError, setGenerationError] = React.useState("")
   const stationValue = useWatch({ control, name: "kitchenStationType" })
 
   /**
@@ -215,6 +226,34 @@ function DishForm({
 
   const busy = isSaving || isSubmitting || uploadImage.isPending
 
+  async function createPreview() {
+    const name = getValues("name").trim()
+    const description = getValues("description").trim()
+    if (!restaurantId || generating) return
+    if (!name || name.length > 200 || description.length > 1000) {
+      setGenerationError("Vui lòng nhập tên món và mô tả hợp lệ trước khi tạo ảnh.")
+      return
+    }
+    setGenerationError("")
+    setGenerating(true)
+    try {
+      setPreview(
+        await generateDishImage({
+          restaurantId,
+          branchId: currentBranchId,
+          dishId: initialData?.id,
+          name,
+          description,
+          style: imageStyle.trim(),
+        }),
+      )
+    } catch (error) {
+      setGenerationError(getErrorMessage(error))
+    } finally {
+      setGenerating(false)
+    }
+  }
+
   async function handlePickImage(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     // Cho chọn lại cùng một file sau khi lỗi
@@ -241,6 +280,8 @@ function DishForm({
     try {
       const url = await uploadImage.mutateAsync(file)
       setValue("imageUrl", url, { shouldDirty: true })
+      setValue("aiImage", false, { shouldDirty: true })
+      setSelectedPreview(undefined)
       toast({ title: "Đã tải ảnh lên", variant: "success" })
     } catch (error) {
       toast({
@@ -253,6 +294,26 @@ function DishForm({
 
   const submit = handleSubmit(async (values) => {
     if (optionGroupsLoading || optionGroupsError || isSaving) return
+    let savedImage = values.imageUrl.trim()
+    if (selectedPreview) {
+      try {
+        const blob = await (await fetch(selectedPreview)).blob()
+        savedImage = await uploadImage.mutateAsync(
+          new File([blob], "anh-minh-hoa." + (blob.type.split("/")[1] || "png"), {
+            type: blob.type,
+          }),
+        )
+        setValue("imageUrl", savedImage, { shouldDirty: true })
+        setSelectedPreview(undefined)
+      } catch (error) {
+        toast({
+          title: "Không lưu được ảnh minh họa",
+          description: getErrorMessage(error),
+          variant: "danger",
+        })
+        return
+      }
+    }
     await onSave({
       name: values.name.trim(),
       categoryId: Number(values.categoryId),
@@ -260,7 +321,8 @@ function DishForm({
       kitchenStationType: values.kitchenStationType,
       soldByWeight: values.soldByWeight,
       description: values.description.trim() || undefined,
-      imageUrl: values.imageUrl.trim() || undefined,
+      imageUrl: savedImage || (initialData?.imageUrl ? "" : undefined),
+      aiImage: Boolean(savedImage && values.aiImage),
       branchId: currentBranchId,
       optionGroupIds: draftGroupIds ?? undefined,
     })
@@ -462,8 +524,12 @@ function DishForm({
       <FormField label="Ảnh món" error={errors.imageUrl?.message}>
         <div className="flex items-center gap-3">
           <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-card border border-border-default bg-surface-muted">
-            {imageUrl ? (
-              <img src={imageUrl} alt="Ảnh món" className="size-full object-cover" />
+            {selectedPreview || imageUrl ? (
+              <img
+                src={selectedPreview || imageUrl}
+                alt="Ảnh món"
+                className="size-full object-cover"
+              />
             ) : (
               <ImagePlus className="size-6 text-text-tertiary" />
             )}
@@ -490,16 +556,20 @@ function DishForm({
                   <Loader2 className="size-4 animate-spin" /> Đang tải...
                 </>
               ) : (
-                <>{imageUrl ? "Đổi ảnh" : "Tải ảnh lên"}</>
+                <>{selectedPreview || imageUrl ? "Đổi ảnh" : "Tải ảnh lên"}</>
               )}
             </Button>
-            {imageUrl ? (
+            {selectedPreview || imageUrl ? (
               <Button
                 type="button"
                 variant="link"
                 size="sm"
                 className="h-auto justify-start p-0 text-xs text-status-danger"
-                onClick={() => setValue("imageUrl", "", { shouldDirty: true })}
+                onClick={() => {
+                  setSelectedPreview(undefined)
+                  setValue("imageUrl", "", { shouldDirty: true })
+                  setValue("aiImage", false, { shouldDirty: true })
+                }}
               >
                 <X className="size-3.5" /> Gỡ ảnh
               </Button>
@@ -509,11 +579,97 @@ function DishForm({
         </div>
       </FormField>
 
+      {(selectedPreview || imageUrl) && aiImage && (
+        <p className="text-sm text-text-secondary">Ảnh minh họa</p>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        disabled={!restaurantId || busy}
+        aria-expanded={imageToolsOpen}
+        onClick={() => setImageToolsOpen((open) => !open)}
+      >
+        <Sparkles aria-hidden="true" />
+        Tạo ảnh minh họa
+      </Button>
+      {imageToolsOpen && (
+        <section className="space-y-3 rounded-card border border-border-default p-4">
+          <p className="text-sm text-text-secondary">
+            AI dùng tên và mô tả món để minh họa phần ăn tiêu chuẩn. Kiểm tra ảnh trước khi chọn.
+          </p>
+          <label className="block space-y-1 text-sm">
+            <span>Cách trình bày (tùy chọn)</span>
+            <Input
+              maxLength={250}
+              value={imageStyle}
+              onChange={(event) => setImageStyle(event.target.value)}
+              placeholder="Ví dụ: đĩa trắng, góc chụp 45°"
+              disabled={generating || busy}
+            />
+          </label>
+          {generating && (
+            <p role="status" className="text-sm">
+              Đang tạo ảnh minh họa…
+            </p>
+          )}
+          {generationError && (
+            <p role="alert" className="text-sm text-status-danger">
+              {generationError}
+            </p>
+          )}
+          {preview && (
+            <img
+              src={preview}
+              alt="Ảnh minh họa xem trước"
+              className="aspect-square w-full max-w-64 rounded-lg object-cover"
+            />
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={generating || busy}
+              onClick={() => void createPreview()}
+            >
+              {preview ? "Tạo lại" : "Tạo ảnh"}
+            </Button>
+            {preview && (
+              <Button
+                type="button"
+                disabled={generating || busy}
+                onClick={() => {
+                  setSelectedPreview(preview)
+                  setValue("aiImage", true, { shouldDirty: true })
+                  setImageToolsOpen(false)
+                }}
+              >
+                Dùng ảnh này
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={generating || busy}
+              onClick={() => {
+                setPreview(undefined)
+                setGenerationError("")
+                setImageToolsOpen(false)
+              }}
+            >
+              Hủy
+            </Button>
+          </div>
+        </section>
+      )}
+
       <DialogFooter className="gap-2 sm:gap-2">
         <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
           Huỷ
         </Button>
-        <Button type="submit" disabled={busy || optionGroupsLoading || optionGroupsError}>
+        <Button
+          type="submit"
+          disabled={busy || generating || optionGroupsLoading || optionGroupsError}
+        >
           {busy
             ? "Đang lưu..."
             : initialData

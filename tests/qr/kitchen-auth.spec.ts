@@ -314,11 +314,22 @@ test("batch confirmation keeps the selection on failure and returns focus to the
   const printPage = await page.context().newPage()
   try {
     await printPage.setContent(`<!doctype html>${html}`)
-    const pdf = (await printPage.pdf({ preferCSSPageSize: true })).toString("latin1")
+    await printPage.emulateMedia({ media: "print" })
+    await expect(printPage.getByRole("columnheader", { name: "SL" })).toHaveCSS(
+      "padding-right",
+      "7.55906px",
+    )
+    expect((await printPage.getByRole("table").boundingBox())!.width).toBeCloseTo(
+      (64 * 96) / 25.4,
+      0,
+    )
+    const pdf = (
+      await printPage.pdf({ width: "72mm", height: "100mm", preferCSSPageSize: true })
+    ).toString("latin1")
     expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(1)
     const [, width, height] = /\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/.exec(pdf) ?? []
-    expect(Math.abs((Number(width) * 25.4) / 72 - 80)).toBeLessThan(1)
-    expect((Number(height) * 25.4) / 72).toBeLessThan(200)
+    expect(Math.abs((Number(width) * 25.4) / 72 - 72)).toBeLessThan(1)
+    expect(Math.abs((Number(height) * 25.4) / 72 - 100)).toBeLessThan(1)
   } finally {
     await printPage.close()
   }

@@ -217,6 +217,7 @@ export interface DishAddRequest {
   taxGroup?: string
   kitchenStationType?: string
   imageUrl?: string
+  aiImage?: boolean
   soldByWeight?: boolean
   description?: string
 }
@@ -227,6 +228,7 @@ export interface DishUpdateRequest {
   taxGroup?: string
   kitchenStationType?: string
   imageUrl?: string
+  aiImage?: boolean
   soldByWeight?: boolean
   status?: DishStatus
   description?: string

@@ -197,5 +197,8 @@ export const qk = {
       ["reports", "branch-comparison", restaurantId, from, to] as const,
     anomalies: (branchIds: number[], from: string, to: string) =>
       ["reports", "anomalies", branchIds, from, to] as const,
+    investigation: (id?: number) => ["reports", "investigation", id] as const,
+    investigations: (branchIds: number[], from: string, to: string) =>
+      ["reports", "investigations", branchIds, from, to] as const,
   },
 } as const

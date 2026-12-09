@@ -22,6 +22,7 @@ export interface Dish extends BaseResponse {
   taxGroup?: string
   kitchenStationType?: string
   imageUrl?: string
+  aiImage?: boolean
   soldByWeight?: boolean
   status: DishStatus
   description?: string

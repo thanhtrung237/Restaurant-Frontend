@@ -37,7 +37,7 @@ export function getNotificationTableLabel(tableName: string | undefined | null, 
     : `Bàn ${name}`
 }
 
-export function useStaffInbox() {
+export function useStaffInbox({ watchForPrint = false } = {}) {
   const branchId = useAuthStore((state) => state.branchId)
   const accountId = useAuthStore((state) => state.account?.id)
   const enabled = branchId != null && accountId != null
@@ -48,7 +48,8 @@ export function useStaffInbox() {
     queryKey: key,
     queryFn: ({ signal }) => apiGet<StaffNotification[]>(path, { signal }),
     enabled,
-    refetchInterval: 10_000,
+    refetchInterval: watchForPrint ? 2000 : 10_000,
+    refetchIntervalInBackground: watchForPrint,
     staleTime: 5_000,
   })
   const action = useMutation({

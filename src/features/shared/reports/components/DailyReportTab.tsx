@@ -194,7 +194,11 @@ export function DailyReportTab({ branchIds, from, to }: DailyReportTabProps) {
   return (
     <div className="space-y-6">
       {/* AI Anomaly Detection Card (FR-RPT-06 / Ops Auditor) */}
-      <AnomalyAlertCard data={anomalyData} isLoading={isLoadingAnomalies} />
+      <AnomalyAlertCard
+        data={anomalyData}
+        isLoading={isLoadingAnomalies}
+        investigationWindow={{ branchIds, from, to }}
+      />
 
       {/* 4 Core Stat Cards (FR-RPT-01) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

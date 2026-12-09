@@ -16,6 +16,22 @@ function uploadFile(path: string, file: File) {
   return apiPost<string>(path, form, { headers: { "Content-Type": undefined } })
 }
 
+export async function generateDishImage(input: {
+  restaurantId: number
+  branchId?: number
+  dishId?: number
+  name: string
+  description: string
+  style: string
+}) {
+  const { mimeType, data } = await apiPost<{ mimeType: string; data: string }>(
+    "/dishes/image-preview",
+    input,
+    { timeout: 120_000 },
+  )
+  return `data:${mimeType};base64,${data}`
+}
+
 export function uploadDishImage(file: File) {
   return uploadFile("/upload/dish", file)
 }

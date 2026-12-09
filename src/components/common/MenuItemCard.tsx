@@ -11,6 +11,7 @@ export interface MenuItemCardProps {
   /** Tên chương trình khuyến mãi — hiển thị nhãn nhỏ dưới giá (vd: "Combo trưa -20%") */
   promotionLabel?: string
   imageUrl?: string
+  aiImage?: boolean
   onAdd?: () => void
   onClick?: () => void
   className?: string
@@ -35,6 +36,7 @@ export function MenuItemCard({
   discountPercent,
   promotionLabel,
   imageUrl,
+  aiImage,
   onAdd,
   onClick,
   className,
@@ -81,6 +83,7 @@ export function MenuItemCard({
         {/* Nội dung text */}
         <div className="min-w-0 flex-1">
           <h4 className="truncate text-sm font-bold text-text-primary sm:text-base">{name}</h4>
+          {imageUrl && aiImage && <p className="text-xs text-text-secondary">Ảnh minh họa</p>}
           {description ? (
             <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-text-tertiary">
               {description}

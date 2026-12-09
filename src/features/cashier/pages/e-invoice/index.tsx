@@ -25,18 +25,15 @@ import { useGoBack } from "@/hooks/use-go-back"
 import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/types/enums"
 import { useInvoice, useOrderDetailsBySession, useIssueEInvoice } from "@/features/cashier/api"
 import { useAuthStore } from "@/stores/auth.store"
-import { isBillableDetail } from "@/lib/order-detail-billing"
 import {
   formatInvoiceDateTime,
   formatInvoicePaidAt,
 } from "@/features/shared/invoices/invoice-filters"
-import {
-  formatInvoiceIssuer,
-  InvoicePrint,
-  printInvoiceReceipt,
-  type InvoiceAmountRow,
-} from "./InvoicePrint"
+import { formatInvoiceIssuer, InvoicePrint, printInvoiceReceipt } from "./InvoicePrint"
 import { groupInvoiceLines } from "./invoice-lines"
+import { getInvoiceReceiptAmounts } from "./invoice-receipt-amounts"
+import { isFullyPaidByVerifiedTransfer } from "./verified-transfer"
+import { receiptTerminalEnabled } from "@/features/cashier/lib/receipt-terminal"
 
 const formatVnd = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`
 
@@ -176,15 +173,6 @@ export default function EInvoicePage({ readOnly = false }: { readOnly?: boolean 
     [eInvoiceOverflowActions],
   )
 
-  // Tách KM món — PHẢI đặt TRƯỚC mọi early return (Rules of Hooks)
-  const itemPromoAmount = React.useMemo(
-    () =>
-      orderDetails
-        .filter(isBillableDetail)
-        .reduce((s, d) => s + (d.promotionDiscountAmount || 0), 0),
-    [orderDetails],
-  )
-
   // --- Loading ---
   if (invoiceLoading || detailsLoading || issueEInvoiceMutation.isPending) {
     return (
@@ -230,29 +218,8 @@ export default function EInvoicePage({ readOnly = false }: { readOnly?: boolean 
   const issuedAt = formatInvoiceDateTime(invoice.eInvoiceIssuedAt)
   const createdAt = formatInvoiceDateTime(invoice.createdAt)
 
-  // Tiền
-  const subTotal = invoice.subTotalBeforeDiscount ?? 0
-  const totalPromotionDiscount = invoice.totalPromotionDiscount ?? 0
-  const totalManualDiscount = invoice.totalManualDiscount ?? 0
-  const serviceFee = invoice.serviceFee ?? 0
-  const vatAmount = invoice.vatAmount ?? 0
   const grandTotal = invoice.grandTotal ?? 0
-
-  const itemDiscount = invoice.itemPromotionDiscount ?? itemPromoAmount
-  const orderPromoDiscount =
-    invoice.orderPromotionDiscount ?? Math.max(0, totalPromotionDiscount - itemDiscount)
-  const promotionName = invoice.orderPromotionName ?? invoice.promotionName
-  const amounts: InvoiceAmountRow[] = [{ label: "Tiền hàng", amount: subTotal - itemDiscount }]
-  if (orderPromoDiscount > 0) {
-    amounts.push({
-      label: promotionName ? `Khuyến mãi đơn (${promotionName})` : "Khuyến mãi đơn",
-      amount: -orderPromoDiscount,
-    })
-  }
-  if (totalManualDiscount > 0) {
-    amounts.push({ label: "Chiết khấu thủ công", amount: -totalManualDiscount })
-  }
-  amounts.push({ label: "Phí dịch vụ", amount: serviceFee }, { label: "VAT", amount: vatAmount })
+  const amounts = getInvoiceReceiptAmounts(invoice, orderDetails)
 
   // Thông tin payment (lấy payment đầu tiên — luồng tiền mặt chỉ có 1)
   const firstPayment = invoice.payments?.[0]
@@ -289,8 +256,10 @@ export default function EInvoicePage({ readOnly = false }: { readOnly?: boolean 
           amounts={amounts}
           autoPrint={
             !readOnly &&
+            import.meta.env.DEV &&
+            !receiptTerminalEnabled &&
             location.state?.autoPrint === true &&
-            invoice.payments?.some((payment) => payment.bankVerified)
+            isFullyPaidByVerifiedTransfer(invoice)
           }
         />
       )}

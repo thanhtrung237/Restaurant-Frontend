@@ -96,6 +96,13 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
   const adjusting = useIsMutating({ mutationKey: qk.orderDetails.checkoutRemoval }) > 0
 
   const effectiveBranchId = session?.branchId ?? branchId
+  const requiresDiscountApproval =
+    !canReview ||
+    (currentUser?.assignments?.some(
+      (assignment) =>
+        assignment.roleCode === "CASHIER" && assignment.branchId === effectiveBranchId,
+    ) ??
+      false)
   const transferBranch = useBranch(session?.branchId)
   const canSelectQr = transferBranch.isSuccess && hasBranchTransferAccount(transferBranch.data)
 
@@ -488,7 +495,11 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
                         type="button"
                         onClick={() => void handleSaveDiscount(null)}
                         className="rounded-full p-0.5 text-text-tertiary hover:bg-surface-muted hover:text-status-danger transition-colors"
-                        aria-label={canReview ? "Bỏ chiết khấu tay" : "Yêu cầu bỏ chiết khấu tay"}
+                        aria-label={
+                          requiresDiscountApproval
+                            ? "Yêu cầu bỏ chiết khấu tay"
+                            : "Bỏ chiết khấu tay"
+                        }
                         disabled={checkoutBusy}
                       >
                         <Trash2 className="size-3.5" />
@@ -762,7 +773,7 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
         baseAmount={discountBaseAmount}
         replacing={effectiveManualDiscountAmount > 0}
         submitting={savingDiscount}
-        requiresApproval={!canReview}
+        requiresApproval={requiresDiscountApproval}
         onSubmit={handleSaveDiscount}
       />
     </div>

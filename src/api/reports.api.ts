@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { apiGet, http } from "@/lib/http"
+import { apiGet, apiPost, http } from "@/lib/http"
 import { qk } from "@/lib/query-keys"
 import type {
   RevenueReportResponse,
@@ -7,6 +7,8 @@ import type {
   TopDishResponse,
   BranchRevenueCompareResponse,
   AnomalyReportResponse,
+  AnomalyInvestigation,
+  InvestigationWindow,
 } from "@/types/models"
 
 // ── FR-RPT-01: Revenue Report ───────────────────────────────────────
@@ -110,6 +112,23 @@ export function useAnomalyReport(params?: { branchIds?: number[]; from?: string;
     queryKey: qk.reports.anomalies(branchIds ?? [], from ?? "", to ?? ""),
     queryFn: () => getAnomalyReport(branchIds!, from!, to!),
     enabled: !!branchIds && branchIds.length > 0 && !!from && !!to,
+  })
+}
+
+export function startAnomalyInvestigation(window: InvestigationWindow, alertId: string) {
+  return apiPost<{ investigationId: number }>("/reports/anomalies/investigate", {
+    ...window,
+    alertId,
+  })
+}
+
+export function getAnomalyInvestigation(id: number) {
+  return apiGet<AnomalyInvestigation>(`/reports/anomalies/investigations/${id}`)
+}
+
+export function getAnomalyInvestigations({ branchIds, from, to }: InvestigationWindow) {
+  return apiGet<AnomalyInvestigation[]>("/reports/anomalies/investigations", {
+    params: { branchIds: branchIds.join(","), from, to },
   })
 }
 

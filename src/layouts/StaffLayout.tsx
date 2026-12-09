@@ -19,6 +19,12 @@ import {
 import { isSubScreenRoute } from "@/config/sub-screen-routes"
 import { PageHeaderContext, usePageHeaderState, usePageHeaderValue } from "@/hooks/use-page-header"
 import { useStaffWebSocket } from "@/hooks/use-staff-websocket"
+import { receiptTerminalEnabled } from "@/features/cashier/lib/receipt-terminal"
+import { getStaffPaymentPaths } from "@/app/router/paths/staff-payment.paths"
+
+const VerifiedReceiptTerminal = React.lazy(
+  () => import("@/features/cashier/pages/e-invoice/VerifiedReceiptTerminal"),
+)
 
 const DESKTOP_SIDEBAR_QUERY = "(min-width: 64rem)"
 
@@ -155,6 +161,11 @@ function StaffLayoutInner() {
 
   return (
     <div className="flex min-h-dvh bg-surface-page">
+      {receiptTerminalEnabled && branchId != null && getStaffPaymentPaths(role) && (
+        <React.Suspense fallback={null}>
+          <VerifiedReceiptTerminal key={branchId} />
+        </React.Suspense>
+      )}
       <div className="sticky top-0 z-30 hidden h-dvh shrink-0 md:block">
         <Sidebar
           className={isSidebarExpanded ? "flex" : "hidden"}

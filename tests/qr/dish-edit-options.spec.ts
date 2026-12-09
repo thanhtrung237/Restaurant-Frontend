@@ -22,6 +22,8 @@ test("editing a dish loads saved options and can add, remove and relink groups",
   ]
   const links = new Map([[20, 30]])
   const mutations: string[] = []
+  let imageUploads = 0
+  let savedImage: { imageUrl?: string; aiImage?: boolean } | undefined
   let allowInitialRead!: () => void
   const initialRead = new Promise<void>((resolve) => {
     allowInitialRead = resolve
@@ -54,7 +56,21 @@ test("editing a dish loads saved options and can add, remove and relink groups",
     if (method === "OPTIONS") return route.fulfill({ status: 204, headers })
     let data: unknown = []
     if (path === "/dishes/restaurant/1") data = { content: [dish], totalElements: 1 }
-    if (path === "/dishes/8" && method === "PUT") data = dish
+    if (path === "/dishes/8" && method === "PUT") {
+      savedImage = request.postDataJSON()
+      data = dish
+    }
+    if (path === "/dishes/image-preview" && method === "POST") {
+      expect(request.postDataJSON()).toMatchObject({ dishId: 8, restaurantId: 1, name: "Tàu hủ" })
+      data = {
+        mimeType: "image/png",
+        data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRzYAAAAASUVORK5CYII=",
+      }
+    }
+    if (path === "/upload/dish" && method === "POST") {
+      imageUploads += 1
+      data = "https://res.cloudinary.com/demo/image/upload/illustration.png"
+    }
     if (path === "/categories/restaurant/1") data = [category]
     if (path === "/option-groups/restaurant/1") data = groups
     if (path === "/option-items/group/20")
@@ -110,8 +126,18 @@ test("editing a dish loads saved options and can add, remove and relink groups",
   }
   await expect(topping).toBeChecked()
   await drinkTopping.click()
+  await dialog.getByRole("button", { name: "Tạo ảnh minh họa", exact: true }).click()
+  await dialog.getByRole("button", { name: "Tạo ảnh", exact: true }).click()
+  await expect(dialog.getByAltText("Ảnh minh họa xem trước")).toBeVisible()
+  await dialog.getByRole("button", { name: "Dùng ảnh này" }).click()
+  expect(imageUploads).toBe(0)
   await save.click()
   await expect(dialog).toBeHidden()
+  expect(imageUploads).toBe(1)
+  expect(savedImage).toMatchObject({
+    imageUrl: "https://res.cloudinary.com/demo/image/upload/illustration.png",
+    aiImage: true,
+  })
 
   await edit.click()
   await expect(drinkTopping).toBeChecked()

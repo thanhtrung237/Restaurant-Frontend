@@ -25,6 +25,7 @@ export interface BranchMenuItem {
   dishName: string
   description?: string
   imageUrl?: string
+  aiImage?: boolean
   kitchenStationType?: string
   soldByWeight?: boolean
   categoryId: number

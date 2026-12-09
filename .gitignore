@@ -7,6 +7,7 @@ dist-ssr
 !.env.example
 *.ps1
 !deploy/deploy-frontend.ps1
+!open-pos-print.ps1
 .env.local
 .agents
 .impeccable

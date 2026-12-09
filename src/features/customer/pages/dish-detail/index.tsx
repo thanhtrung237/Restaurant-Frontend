@@ -244,6 +244,9 @@ export default function DishDetailPage() {
             </button>
           </div>
 
+          {dish.imageUrl && dish.aiImage && (
+            <p className="relative mb-5 px-5 py-2 text-xs text-text-secondary">Ảnh minh họa</p>
+          )}
           {/* ---- Nội dung ---- */}
           <div className="-mt-4 rounded-t-2xl bg-surface-page px-5 sm:px-6 pt-5 pb-4">
             <h1 className="text-xl sm:text-2xl font-bold break-words text-text-primary">

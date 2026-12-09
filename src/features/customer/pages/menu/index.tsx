@@ -625,6 +625,7 @@ export default function MenuPage() {
                     discountPercent={discountPercent}
                     promotionLabel={promotionLabel}
                     imageUrl={dish.imageUrl || ""}
+                    aiImage={dish.aiImage}
                     onClick={() => goToDishDetail(String(dish.dishId))}
                     onAdd={() => handleQuickAdd(dish)}
                     // QĐ-09: phiên đã yêu cầu tính tiền thì nút "+" phải TRÔNG như không bấm được,

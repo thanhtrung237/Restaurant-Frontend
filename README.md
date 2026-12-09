@@ -49,6 +49,28 @@ Image frontend được thiết kế chạy cùng Compose. Build image riêng đ
 `docker build -t restaurant-frontend .`, nhưng để gọi API thì container phải
 cùng mạng Docker với backend mang tên service `backend`.
 
+## Tự in hóa đơn sau chuyển khoản QR
+
+Trên máy thu ngân Windows, vào **Settings → Bluetooth & devices → Printers & scanners**,
+tắt **Let Windows manage my default printer** và đặt **POS-80C** làm máy in mặc định.
+Trong **Printing preferences** của POS-80C, chọn **RECEIPT (80 mm × 297 mm)**.
+
+Sau khi triển khai frontend, mở địa chỉ **POS dành cho nhân viên** bằng script
+sau trên máy Windows có cắm máy in:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\open-pos-print.ps1 -PosUrl 'https://<domain-POS>'
+```
+
+Đăng nhập và chọn chi nhánh trên một máy in hóa đơn của chi nhánh đó. Giữ cửa sổ
+POS này mở trong ca làm việc. Khi webhook SePay trên backend xác nhận thanh toán
+đủ, cửa sổ nhận thông báo của chi nhánh, phát hành hóa đơn và gửi lệnh in ngay
+cả khi thu ngân đang ở màn khác. Cửa sổ xử lý các xác nhận kể từ lúc mở chế độ in.
+Nút **In hóa đơn** vẫn dùng được để in lại.
+
+Cửa sổ này dùng hồ sơ Chrome riêng và in trực tiếp cả khi nhân viên chủ động
+chọn in phiếu bếp, phiếu tạm tính hoặc hóa đơn.
+
 ## CI/CD frontend
 
 Khi push hoặc mở pull request, GitHub Actions kiểm tra format của các file thay đổi,

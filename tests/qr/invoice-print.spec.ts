@@ -42,6 +42,8 @@ test("opens, issues and prints an invoice after bank verification", async ({ pag
   })
   await page.route("**/ws/**", (route) => route.abort())
   let status = "PENDING"
+  let bankVerified = false
+  let paidAmount = 0
   let issued = 0
   let manualPayments = 0
   let amount = 45360
@@ -67,16 +69,16 @@ test("opens, issues and prints an invoice after bank verification", async ({ pag
     einvoiceIssuedAt: status === "ISSUED" ? "2026-11-21T17:05:00Z" : undefined,
     einvoiceIssuedByName: status === "ISSUED" ? "Nguyễn Minh Anh" : undefined,
     einvoiceIssuedByEmployeeCode: status === "ISSUED" ? "NV045" : undefined,
-    totalPaid: status === "PENDING" ? 0 : amount,
+    totalPaid: paidAmount,
     payments:
-      status === "PENDING"
+      paidAmount === 0
         ? []
         : [
             {
               id: 5,
-              amount,
+              amount: paidAmount,
               method: "BANK_TRANSFER",
-              bankVerified: true,
+              bankVerified,
               paidAt: "2026-11-21T23:59:00",
             },
           ],
@@ -143,6 +145,7 @@ test("opens, issues and prints an invoice after bank verification", async ({ pag
   await page.emulateMedia({ media: "print" })
   const prebill = page.locator("#invoice-print")
   await expect(prebill.getByRole("heading", { name: "Phiếu tạm tính" })).toBeVisible()
+  expect((await prebill.boundingBox())?.width).toBeCloseTo((62 * 96) / 25.4, 0)
   await expect(prebill.getByRole("img")).toBeVisible()
   await expect(prebill.getByText("Nhân viên bán: Thu ngân", { exact: true })).toBeVisible()
   await expect(prebill).not.toContainText("NV001")
@@ -151,6 +154,37 @@ test("opens, issues and prints an invoice after bank verification", async ({ pag
   await expect(prebill).toContainText("45.360đ")
   await expect(prebill).not.toContainText("Mã số thuế")
   await expectAlignedTotals(prebill)
+  const printFixture = await prebill
+    .locator("tbody")
+    .first()
+    .evaluate((firstGroup) => {
+      const table = firstGroup.parentElement!
+      const groups = Array.from({ length: 8 }, (_, index) => {
+        const group = firstGroup.cloneNode(true) as HTMLTableSectionElement
+        const name = group.querySelector("strong")!
+        name.textContent = index === 3 ? "Mì gà trộn sốt ớt" : `Món gọi thêm ${index + 1}`
+        if (index === 3) {
+          const options = document.createElement("div")
+          options.textContent = "Không cay · Thêm thịt gà (+15.000đ) · Thêm trứng (+6.000đ)"
+          name.after(options)
+        }
+        table.append(group)
+        return group
+      })
+      return groups.length
+    })
+  try {
+    await expect(prebill.locator(".invoice-print-item-prices")).toHaveCount(9)
+    const prebillPdf = await page.pdf({ width: "80mm", height: "297mm", preferCSSPageSize: true })
+    expect(prebillPdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(1)
+  } finally {
+    await prebill
+      .locator("tbody")
+      .evaluateAll(
+        (groups, count) => groups.slice(-count).forEach((group) => group.remove()),
+        printFixture,
+      )
+  }
   await page.emulateMedia({ media: "screen" })
   await page.getByRole("button", { name: "Bỏ món tính nhầm" }).click()
   const adjustment = page.getByRole("dialog", { name: "Bỏ món tính nhầm" })
@@ -162,7 +196,25 @@ test("opens, issues and prints an invoice after bank verification", async ({ pag
   await expect(prebill).toContainText("22.680đ")
   await expect(prebill).not.toContainText("45.360đ")
   await page.emulateMedia({ media: "screen" })
+  async function expectNoAutomaticPrint() {
+    await page.waitForResponse((response) => {
+      return new URL(response.url()).pathname.endsWith("/invoices/session/12")
+    })
+    await expect(page).toHaveURL(/\/qr-transfer$/)
+    expect(await page.evaluate(() => sessionStorage.getItem("print-count"))).toBe("1")
+    expect(issued).toBe(0)
+  }
+
+  paidAmount = amount - 1000
+  bankVerified = true
+  await expectNoAutomaticPrint()
+
   status = "PAID"
+  paidAmount = amount
+  bankVerified = false
+  await expectNoAutomaticPrint()
+
+  bankVerified = true
   await expect(page).toHaveURL(/\/e-invoices\/45$/)
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("print-count"))).toBe("2")
   expect(await page.evaluate(() => sessionStorage.getItem("printed-receipt-title"))).toBe(
@@ -183,6 +235,86 @@ test("opens, issues and prints an invoice after bank verification", async ({ pag
   await page.reload()
   await expect(page.getByRole("button", { name: "In hóa đơn" })).toBeEnabled()
   expect(await page.evaluate(() => sessionStorage.getItem("print-count"))).toBe("2")
+})
+
+test("the printer terminal processes a verified notification away from checkout", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "pho-viet-auth",
+      JSON.stringify({
+        version: 1,
+        state: { role: "CASHIER", branchId: 2, account: { id: 1, restaurantId: 1 } },
+      }),
+    )
+  })
+  await page.route("**/ws/**", (route) => route.abort())
+  let notices: Array<{
+    id: number
+    type: string
+    branchId: number
+    tableSessionId: number
+    createdAt: string
+  }> = []
+  let issued = 0
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname
+    let data: unknown = []
+    if (path.endsWith("/staff-notifications/branch/2")) data = notices
+    if (path.endsWith("/invoices/45/issue")) issued += 1
+    if (path.endsWith("/invoices/session/12") || path.endsWith("/invoices/45/issue")) {
+      data = {
+        id: 45,
+        invoiceNumber: "HD-45",
+        branchId: 2,
+        tableSessionId: 12,
+        status: issued ? "ISSUED" : "PAID",
+        grandTotal: 45_000,
+        totalPaid: 45_000,
+        payments: [{ method: "BANK_TRANSFER", bankVerified: true, amount: 45_000 }],
+      }
+    }
+    if (path.endsWith("/order-details/session/12")) {
+      data = [{ id: 1, dishName: "Phở bò", quantity: 1, price: 45_000, status: "SERVED" }]
+    }
+    return route.fulfill({ json: { data } })
+  })
+  await mockSessionRefresh(page)
+  await page.goto("/cashier/e-invoices/999?pos-print-terminal=1")
+  const frame = page.frameLocator('iframe[title="In hóa đơn đã xác nhận chuyển khoản"]')
+  await expect(frame.locator("style[data-receipt]")).toHaveCount(1)
+  await frame.locator("body").evaluate((body) => {
+    const printWindow = body.ownerDocument.defaultView!
+    printWindow.print = () => {
+      const count = Number(sessionStorage.getItem("terminal-print-count") ?? 0)
+      sessionStorage.setItem("terminal-print-count", String(count + 1))
+      sessionStorage.setItem("terminal-receipt", body.textContent ?? "")
+      printWindow.dispatchEvent(new Event("afterprint"))
+    }
+  })
+  const notice = {
+    id: 7,
+    type: "BANK_PAYMENT_VERIFIED",
+    branchId: 2,
+    tableSessionId: 12,
+    createdAt: new Date().toISOString(),
+  }
+  const receivedNotice = page.waitForResponse((response) =>
+    response.url().includes("/invoices/session/12"),
+  )
+  notices = [notice]
+  await receivedNotice
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("terminal-print-count")))
+    .toBe("1")
+  expect(await page.evaluate(() => sessionStorage.getItem("terminal-receipt"))).toContain("Phở bò")
+  await expect(page).toHaveURL(/\/e-invoices\/999/)
+  notices = [{ ...notice, id: 8 }, notice]
+  await page.waitForResponse((response) => response.url().includes("/invoices/session/12"))
+  await expect(frame.locator("#invoice-print")).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.getItem("terminal-print-count"))).toBe("1")
+  expect(issued).toBe(1)
 })
 
 test("groups repeated dishes into a single-page invoice without changing the total", async ({
@@ -320,23 +452,25 @@ test("groups repeated dishes into a single-page invoice without changing the tot
   await expect(receipt).not.toContainText(/Tiền mặt|Khách đưa|Tiền thối/)
   await expect(receipt).not.toContainText("Món đã hủy")
   const receiptBounds = (await receipt.boundingBox())!
+  expect(receiptBounds.width).toBeCloseTo((62 * 96) / 25.4, 0)
   const total = receipt.locator(".invoice-print-grand-total")
   await expect(total).toHaveText("Tổng cộng4.288.900đ")
   const totalBounds = (await total.boundingBox())!
-  expect(totalBounds.width).toBeLessThan(receiptBounds.width)
+  expect(totalBounds.width).toBeLessThanOrEqual(receiptBounds.width)
   expect(totalBounds.x + totalBounds.width).toBeCloseTo(receiptBounds.x + receiptBounds.width)
-  const lines = receipt.locator("tbody tr")
+  const lines = receipt.locator(".invoice-print-item-prices")
   await expect(lines).toHaveCount(4)
   await expect(lines.nth(0).getByRole("cell").nth(1)).toHaveText("60")
-  await expect(lines.nth(0).getByRole("cell").nth(3)).toHaveText("3.900.000đ")
-  await expect(lines.nth(2).getByRole("cell").nth(2)).toHaveText("57.000đ")
+  await expect(lines.nth(0).getByRole("cell").nth(2)).toHaveText("3.900.000đ")
+  await expect(lines.nth(2).getByRole("cell").nth(0)).toHaveText("57.000đ")
   await expect(lines.nth(3).getByRole("cell").nth(1)).toHaveText("2,5 kg")
-  await expect(lines.nth(3).getByRole("cell").nth(3)).toHaveText("262.500đ")
-  const pdf = await page.pdf({ preferCSSPageSize: true })
+  await expect(lines.nth(3).getByRole("cell").nth(2)).toHaveText("262.500đ")
+  await expect(lines.nth(0).getByRole("cell").nth(0)).toHaveCSS("white-space", "nowrap")
+  const pdf = await page.pdf({ width: "80mm", height: "297mm", preferCSSPageSize: true })
   expect(pdf.subarray(0, 5).toString()).toBe("%PDF-")
   const output = pdf.toString("latin1")
   expect(output.match(/\/Type\s*\/Page\b/g)).toHaveLength(1)
   const [, width, height] = /\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/.exec(output) ?? []
   expect(Math.abs((Number(width) * 25.4) / 72 - 80)).toBeLessThan(1)
-  expect((Number(height) * 25.4) / 72).toBeLessThan(200)
+  expect(Math.abs((Number(height) * 25.4) / 72 - 297)).toBeLessThan(1)
 })

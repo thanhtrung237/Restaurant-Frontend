@@ -43,17 +43,10 @@ import {
   type KDSTicketItem,
 } from "./kitchen-items"
 import { formatWeight, toKg, fromKg, WEIGHT_INPUT_CONFIG, type WeightUnit } from "@/lib/weight"
-import {
-  RECEIPT_CONTENT_WIDTH_MM,
-  RECEIPT_MARGIN_MM,
-  RECEIPT_PAPER_WIDTH_MM,
-  printReceiptWithTitle,
-  printToLocalEmulator,
-  setReceiptPaperSize,
-} from "@/lib/receipt-paper"
+import { RECEIPT_MARGIN_MM, printReceiptWithTitle, printToLocalEmulator } from "@/lib/receipt-paper"
 
 /**
- * In phiếu bếp khổ 80 mm thông qua cửa sổ in trình duyệt.
+ * In phiếu bếp theo khổ giấy đã chọn trong cửa sổ in trình duyệt.
  */
 function printKitchenSlip(params: {
   branchName?: string
@@ -117,7 +110,7 @@ function printKitchenSlip(params: {
             ${takeAwayHtml}
             ${noteHtml}
           </td>
-          <td style="padding: 6px 0; text-align: right; font-size: 15px; font-weight: bold; vertical-align: top; width: 40px;">
+          <td class="quantity" style="padding-block: 6px; font-size: 15px; font-weight: bold; vertical-align: top;">
             ×${countPortions(group)}
           </td>
         </tr>
@@ -133,26 +126,27 @@ function printKitchenSlip(params: {
         <title>${escapeText(printTitle)}</title>
         <style>
           @page kitchen-ticket {
-            size: ${RECEIPT_PAPER_WIDTH_MM}mm 200mm;
-            margin: ${RECEIPT_MARGIN_MM}mm;
+            /* Match the driver paper size so Chromium does not center a smaller CSS page. */
+            size: auto;
+            margin: 2mm 8mm ${RECEIPT_MARGIN_MM}mm 5mm;
           }
           body {
             page: kitchen-ticket;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
             color: #000;
-            margin: 0 auto;
-            width: ${RECEIPT_CONTENT_WIDTH_MM}mm;
+            margin: 0 auto 0 0;
+            width: 64mm;
             overflow-wrap: anywhere;
             font-size: 12px;
           }
           @media print {
-            body { max-width: 100%; }
+            body { width: auto; max-width: 64mm; }
           }
           .header {
             text-align: center;
             border-bottom: 2px dashed #000;
-            padding-bottom: 6px;
-            margin-bottom: 8px;
+            padding-bottom: 4px;
+            margin-bottom: 6px;
           }
           .title {
             font-size: 18px;
@@ -172,6 +166,14 @@ function printKitchenSlip(params: {
           table {
             width: 100%;
             border-collapse: collapse;
+            table-layout: fixed;
+          }
+          .quantity {
+            box-sizing: border-box;
+            width: 12mm;
+            padding-right: 2mm;
+            text-align: right;
+            white-space: nowrap;
           }
           tr, .header, .footer {
             break-inside: avoid;
@@ -179,8 +181,8 @@ function printKitchenSlip(params: {
           .footer {
             text-align: center;
             border-top: 2px dashed #000;
-            padding-top: 6px;
-            margin-top: 10px;
+            padding-top: 4px;
+            margin-top: 6px;
             font-size: 11px;
           }
         </style>
@@ -196,7 +198,7 @@ function printKitchenSlip(params: {
           <thead>
             <tr style="border-bottom: 1px solid #000; font-size: 12px;">
               <th style="text-align: left; padding-bottom: 4px;">TÊN MÓN</th>
-              <th style="text-align: right; padding-bottom: 4px;">SL</th>
+              <th class="quantity" style="padding-bottom: 4px;">SL</th>
             </tr>
           </thead>
           <tbody>
@@ -222,7 +224,6 @@ function printKitchenSlip(params: {
 
   setTimeout(() => {
     try {
-      setReceiptPaperSize(doc.body, "kitchen-ticket")
       printWindow.focus()
       printReceiptWithTitle(printTitle, printWindow)
     } catch (e) {

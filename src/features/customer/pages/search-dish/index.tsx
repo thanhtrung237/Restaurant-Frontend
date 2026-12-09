@@ -222,6 +222,7 @@ export default function SearchDishPage() {
                         price={dish.effectivePrice}
                         originalPrice={showOriginalPrice ? dish.basePrice : undefined}
                         imageUrl={dish.imageUrl || ""}
+                        aiImage={dish.aiImage}
                         onClick={() => goToDishDetail(String(dish.dishId))}
                         onAdd={() => handleQuickAdd(dish)}
                         disabled={billLocked}

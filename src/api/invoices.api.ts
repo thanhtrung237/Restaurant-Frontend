@@ -96,6 +96,7 @@ export function useInvoiceBySession(
   options?: {
     refetchInterval?:
       number | ((query: { state: { data: Invoice | null | undefined } }) => number | false)
+    refetchIntervalInBackground?: boolean
     enabled?: boolean
     retry?: boolean | number
     staleTime?: number
@@ -106,6 +107,7 @@ export function useInvoiceBySession(
     queryFn: () => getInvoiceBySession(tableSessionId as number),
     enabled: options?.enabled !== false && typeof tableSessionId === "number",
     refetchInterval: options?.refetchInterval,
+    refetchIntervalInBackground: options?.refetchIntervalInBackground,
     retry: options?.retry,
     staleTime: options?.staleTime,
   })
