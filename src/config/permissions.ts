@@ -16,6 +16,7 @@ export const PERMISSION_KEYS = {
   BRANCH_MENU: "BRANCH_MENU",
   PROMOTIONS: "PROMOTIONS",
   BRANCH_PROMOTIONS_VIEW: "BRANCH_PROMOTIONS_VIEW",
+  AI_ASSISTANT: "AI_ASSISTANT",
   REPORTS: "REPORTS",
   BRANCHES: "BRANCHES",
   STAFF: "STAFF",
@@ -67,6 +68,7 @@ export const ROLE_PERMISSIONS: Record<AppRole, PermissionKey[]> = {
     "MENU",
     "BRANCH_MENU",
     "PROMOTIONS",
+    "AI_ASSISTANT",
     "REPORTS",
     "BRANCHES",
     "STAFF",
@@ -80,6 +82,7 @@ export const ROLE_PERMISSIONS: Record<AppRole, PermissionKey[]> = {
     // Menu CHI NHÁNH — KHÔNG có "MENU" (menu nhà hàng) theo Bảng 4.3
     "BRANCH_MENU",
     "BRANCH_PROMOTIONS_VIEW",
+    "AI_ASSISTANT",
     "BRANCH_STAFF",
     "REPORTS",
     "BRANCHES",

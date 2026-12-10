@@ -36,6 +36,7 @@ export const BRANCH_MANAGER_PATHS = {
   // 8 phân hệ chính — phạm vi chi nhánh của mình
   MENU: `${BRANCH_MANAGER_BASE}/menu`, // Thực đơn (đè giá/ẩn món/món riêng — dùng chung MenuManagementPage)
   PROMOTIONS: `${BRANCH_MANAGER_BASE}/promotions`, // Khuyến mãi
+  AI_ASSISTANT: `${BRANCH_MANAGER_BASE}/ai-assistant`,
   PROMOTION_CREATE: `${BRANCH_MANAGER_BASE}/promotions/new`, // Tạo khuyến mãi
   PROMOTION_EDIT: `${BRANCH_MANAGER_BASE}/promotions/:id/edit`, // Chỉnh sửa khuyến mãi
   REPORT: `${BRANCH_MANAGER_BASE}/reports`, // Báo cáo chi nhánh mình (không có tab So sánh chi nhánh)

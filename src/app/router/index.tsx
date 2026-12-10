@@ -102,6 +102,7 @@ const CategoryManagementPage = lazy(
 )
 const MenuManagementPage = lazy(() => import("@/features/restaurant-admin/pages/menu-management"))
 const PromotionsPage = lazy(() => import("@/features/restaurant-admin/pages/promotions"))
+const AiAssistantPage = lazy(() => import("@/features/shared/ai-assistant"))
 const PromotionCreatePage = lazy(() => import("@/features/restaurant-admin/pages/promotion-create"))
 const PromotionEditPage = lazy(() => import("@/features/restaurant-admin/pages/promotion-edit"))
 const RestaurantAuditLogPage = lazy(() => import("@/features/restaurant-admin/pages/audit-log"))
@@ -278,6 +279,10 @@ export const router = createBrowserRouter([
               },
               { path: "menu", element: <BranchManagerMenuPage /> }, // BRANCH_MENU
               {
+                element: <RequirePermission permission="AI_ASSISTANT" />,
+                children: [{ path: "ai-assistant/:conversationId?", element: <AiAssistantPage /> }],
+              },
+              {
                 element: <RequirePermission permission="BRANCH_PROMOTIONS_VIEW" />,
                 children: [{ path: "promotions", element: <BranchManagerPromotionsPage /> }],
               },
@@ -359,6 +364,10 @@ export const router = createBrowserRouter([
               },
               { path: "menu", element: <MenuManagementPage /> }, // THỰC ĐƠN
               { path: "promotions", element: <PromotionsPage /> }, // KHUYẾN MÃI
+              {
+                element: <RequirePermission permission="AI_ASSISTANT" />,
+                children: [{ path: "ai-assistant/:conversationId?", element: <AiAssistantPage /> }],
+              },
               { path: "promotions/new", element: <PromotionCreatePage /> },
               { path: "promotions/:id/edit", element: <PromotionEditPage /> },
               { path: "reports", element: <RestaurantReportsPage /> }, // BÁO CÁO (đủ 3 tab, kể cả So sánh chi nhánh)

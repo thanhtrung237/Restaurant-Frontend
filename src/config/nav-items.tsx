@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   Clock,
   ReceiptText,
+  Sparkles,
 } from "lucide-react"
 import { APP_ROLE, type AppRole } from "@/config/roles"
 import {
@@ -90,6 +91,12 @@ export const RESTAURANT_MANAGEMENT_NAV: NavItem[] = [
     path: RESTAURANT_ADMIN_PATHS.PROMOTIONS,
     icon: Tag,
     permission: "PROMOTIONS",
+  },
+  {
+    label: "Trợ lý AI",
+    path: RESTAURANT_ADMIN_PATHS.AI_ASSISTANT,
+    icon: Sparkles,
+    permission: "AI_ASSISTANT",
   },
   {
     label: "Báo cáo",
@@ -239,6 +246,12 @@ export const NAV_ITEMS_BY_ROLE: Record<Exclude<AppRole, "CUSTOMER">, NavGroup[]>
           path: BRANCH_MANAGER_PATHS.PROMOTIONS,
           icon: Tag,
           permission: "BRANCH_PROMOTIONS_VIEW",
+        },
+        {
+          label: "Trợ lý AI",
+          path: BRANCH_MANAGER_PATHS.AI_ASSISTANT,
+          icon: Sparkles,
+          permission: "AI_ASSISTANT",
         },
         {
           label: "Báo cáo",

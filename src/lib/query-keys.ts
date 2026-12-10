@@ -163,6 +163,10 @@ export const qk = {
     byOrder: (orderId: number) => ["manual-discounts", "order", orderId] as const,
     byInvoice: (invoiceId: number) => ["manual-discounts", "invoice", invoiceId] as const,
   },
+  assistant: {
+    history: (accountId?: number, restaurantId?: number, branchId?: number | null) =>
+      ["assistant-history", accountId, restaurantId, branchId] as const,
+  },
   promotions: {
     all: ["promotions"] as const,
     detail: (id: number) => ["promotions", "detail", id] as const,

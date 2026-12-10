@@ -24,6 +24,7 @@ export const RESTAURANT_ADMIN_PATHS = {
   TRANSFER_MERGE_TABLE: `${RESTAURANT_ADMIN_BASE}/transfer-merge-tables`,
   MENU: `${RESTAURANT_ADMIN_BASE}/menu`, // Thực đơn
   PROMOTIONS: `${RESTAURANT_ADMIN_BASE}/promotions`, // Khuyến mãi
+  AI_ASSISTANT: `${RESTAURANT_ADMIN_BASE}/ai-assistant`,
   REPORTS: `${RESTAURANT_ADMIN_BASE}/reports`, // Báo cáo (theo ngày / theo giờ / so sánh chi nhánh)
   BRANCH: `${RESTAURANT_ADMIN_BASE}/branches`, // Chi nhánh — danh sách dạng card, bấm vào 1 card để xem chi tiết
   STAFF: `${RESTAURANT_ADMIN_BASE}/staff`, // Nhân viên (3 tab: Nhân viên / Vai trò & phân quyền / Nhật ký)
