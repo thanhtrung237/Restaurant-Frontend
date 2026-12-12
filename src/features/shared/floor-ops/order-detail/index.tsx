@@ -1,5 +1,6 @@
+import { displayTableName } from "../components/presentation"
+import { formatCurrency } from "@/lib/format"
 import * as React from "react"
-import { GuestJoinCode } from "../GuestJoinCode"
 import {
   useLocation,
   useNavigate,
@@ -95,7 +96,16 @@ const formatVnd = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`
  *      GET /order-details/session/{tableSessionId} (poll 10s)
  *      POST /order-details/{id}/cancel
  */
-export default function OrderDetailPage() {
+export default function OrderDetailPage({
+  workspace,
+}: {
+  workspace?: {
+    sessionId: number
+    onClose: () => void
+    onAddItems?: () => void
+    onCheckout?: () => void
+  }
+} = {}) {
   const role = useAuthStore((s) => s.role)
   const { allowed: canAlsoServe } = useCashierWaiter()
   const readOnly = role === APP_ROLE.CASHIER && !canAlsoServe
@@ -107,12 +117,13 @@ export default function OrderDetailPage() {
   const { orderId } = useParams<{ orderId: string }>() // Thực chất là tableSessionId
   const { toast } = useToast()
 
-  const tableSessionId = orderId ? Number.parseInt(orderId, 10) : undefined
+  const tableSessionId =
+    workspace?.sessionId ?? (orderId ? Number.parseInt(orderId, 10) : undefined)
 
   // Fetch table session info (làm mới mỗi 1s)
   const { data: session } = useTableSession(tableSessionId, { refetchInterval: 1000 })
   const { data: sessionInvoice } = useInvoiceBySession(tableSessionId, { enabled: !readOnly })
-  const billPreview = useBillPreview(readOnly ? tableSessionId : undefined, {
+  const billPreview = useBillPreview(tableSessionId, {
     refetchInterval: 30_000,
   })
   const closeSessionMutation = useCloseSession()
@@ -213,14 +224,6 @@ export default function OrderDetailPage() {
       target?.focus({ preventScroll: true })
     }
   }, [hasTargetRound, targetRound, locationKey])
-
-  const totalAmount = React.useMemo(() => {
-    return orderDetails
-      .filter((d) => d.status !== "CANCELLED")
-      .reduce((sum, d) => {
-        return sum + (d.price ?? d.priceAtOrderTime * d.quantity)
-      }, 0)
-  }, [orderDetails])
 
   function closeCancelDialog() {
     setItemToCancel(null)
@@ -495,7 +498,7 @@ export default function OrderDetailPage() {
     }
   }
 
-  const tableName = session?.tableName || `Bàn #${tableSessionId}`
+  const tableName = displayTableName(session?.tableName || `Bàn #${tableSessionId}`)
   const guestCount = session?.guestCount || 0
   const sessionCode = tableSessionId?.toString() || ""
 
@@ -504,9 +507,9 @@ export default function OrderDetailPage() {
   // người mở phiên, nên không hiển thị được — xem docs/be-issues.md.
   const headerSubtitle = `${guestCount} khách · Phiên #${sessionCode}${readOnly ? " · Chỉ xem" : ""}`
   const billTotal = billPreview.data?.grandTotal
-  const readOnlyTotal =
+  const previewTotal =
     typeof billTotal === "number" && Number.isFinite(billTotal)
-      ? formatVnd(billTotal)
+      ? formatCurrency(billTotal)
       : billPreview.isLoading
         ? "Đang tải…"
         : "Chưa có số tiền"
@@ -551,100 +554,153 @@ export default function OrderDetailPage() {
     }
     return session?.takeaway ? actions.filter((action) => action.key !== "transfer") : actions
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canCloseTable, tableActionMode, tableActionLabel, session?.takeaway])
+  }, [
+    canCloseTable,
+    tableActionMode,
+    tableActionLabel,
+    session?.takeaway,
+    session?.tableId,
+    tableSessionId,
+    role,
+  ])
 
   const headerOverflow = React.useMemo(
     () => <HeaderOverflowMenu actions={overflowActions} />,
     [overflowActions],
   )
+  const checkout = workspace?.onCheckout ?? handleCheckout
 
   return (
-    <div className="flex flex-1 flex-col min-h-screen bg-surface-page">
-      {!readOnly && tableSessionId ? (
-        <GuestJoinCode key={tableSessionId} sessionId={tableSessionId} />
-      ) : null}
+    <div
+      className={cn(
+        "flex min-w-0 flex-1 flex-col",
+        workspace ? "min-h-0 bg-surface-card" : "min-h-screen bg-surface-page",
+      )}
+    >
       {/* ============================================================
           1. HEADER
           ============================================================ */}
-      <PageHeader
-        title={`${tableName} — Đơn món`}
-        subtitle={
-          <span className="flex items-center gap-2">
-            {headerSubtitle}
-            {isLoading && <RefreshCw className="size-3.5 animate-spin text-text-tertiary" />}
-          </span>
-        }
-        mobileSubtitle={headerSubtitle}
-        mobileHeaderActions={readOnly ? undefined : headerOverflow}
-        actions={
-          <>
-            <button
+      {workspace ? (
+        <header className="shrink-0 border-b border-border-default p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold wrap-anywhere">{tableName} — Đơn món</h2>
+              {session?.status === "SERVING" && (
+                <span className="mt-1 inline-block rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-900">
+                  Đang phục vụ
+                </span>
+              )}
+              {session?.status === "WAITING_FOR_PAY" && (
+                <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                  Chờ thanh toán
+                </span>
+              )}
+              <p className="mt-1 text-xs text-text-secondary">{headerSubtitle}</p>
+            </div>
+            <Button
               type="button"
-              onClick={() => navigate(listPath)}
-              className="mr-1 inline-flex items-center gap-1 text-sm font-medium text-text-tertiary hover:text-text-primary transition-colors cursor-pointer"
+              variant="ghost"
+              size="sm"
+              className="min-h-11"
+              onClick={workspace.onClose}
             >
-              <ChevronLeft className="size-4" />{" "}
-              {session?.takeaway ? "Về đơn mang về" : "Về sơ đồ bàn"}
-            </button>
-            {!readOnly && (
-              <Button
+              Bỏ chọn
+            </Button>
+          </div>
+        </header>
+      ) : (
+        <PageHeader
+          title={`${tableName} — Đơn món`}
+          subtitle={
+            <span className="flex items-center gap-2">
+              {headerSubtitle}
+              {isLoading && <RefreshCw className="size-3.5 animate-spin text-text-tertiary" />}
+            </span>
+          }
+          mobileSubtitle={headerSubtitle}
+          mobileHeaderActions={readOnly ? undefined : headerOverflow}
+          actions={
+            <>
+              <button
                 type="button"
-                variant="outline"
-                onClick={() => setIsPrintModalOpen(true)}
-                className="h-10 border-border-default px-4 text-text-secondary hover:bg-surface-muted hover:text-text-primary"
+                onClick={() => navigate(listPath)}
+                className="mr-1 inline-flex items-center gap-1 text-sm font-medium text-text-tertiary hover:text-text-primary transition-colors cursor-pointer"
               >
-                In phiếu chế biến
-              </Button>
-            )}
-            {!readOnly && !session?.takeaway && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  const transferPath =
-                    role === APP_ROLE.BRANCH_MANAGER
-                      ? BRANCH_MANAGER_PATHS.TRANSFER_MERGE_TABLE
-                      : role === APP_ROLE.RESTAURANT_ADMIN
-                        ? RESTAURANT_ADMIN_PATHS.TRANSFER_MERGE_TABLE
-                        : role === APP_ROLE.CASHIER
-                          ? CASHIER_PATHS.TRANSFER_MERGE_TABLE
-                          : WAITER_PATHS.TRANSFER_MERGE_TABLE
-                  navigate(transferPath, {
-                    state: { sourceTableId: session?.tableId, sourceSessionId: tableSessionId },
-                  })
-                }}
-                className="h-10 border-border-default px-4 text-text-secondary hover:bg-surface-muted hover:text-text-primary"
-              >
-                Chuyển / Gộp bàn
-              </Button>
-            )}
-            {/* Đóng bàn / Hủy phiên — nhãn và hành vi đổi theo trạng thái phiên.
+                <ChevronLeft className="size-4" />{" "}
+                {session?.takeaway ? "Về đơn mang về" : "Về sơ đồ bàn"}
+              </button>
+              {!readOnly && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsPrintModalOpen(true)}
+                  className="h-10 border-border-default px-4 text-text-secondary hover:bg-surface-muted hover:text-text-primary"
+                >
+                  In phiếu chế biến
+                </Button>
+              )}
+              {!readOnly && !session?.takeaway && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    const transferPath =
+                      role === APP_ROLE.BRANCH_MANAGER
+                        ? BRANCH_MANAGER_PATHS.TRANSFER_MERGE_TABLE
+                        : role === APP_ROLE.RESTAURANT_ADMIN
+                          ? RESTAURANT_ADMIN_PATHS.TRANSFER_MERGE_TABLE
+                          : role === APP_ROLE.CASHIER
+                            ? CASHIER_PATHS.TRANSFER_MERGE_TABLE
+                            : WAITER_PATHS.TRANSFER_MERGE_TABLE
+                    navigate(transferPath, {
+                      state: { sourceTableId: session?.tableId, sourceSessionId: tableSessionId },
+                    })
+                  }}
+                  className="h-10 border-border-default px-4 text-text-secondary hover:bg-surface-muted hover:text-text-primary"
+                >
+                  Chuyển / Gộp bàn
+                </Button>
+              )}
+              {/* Đóng bàn / Hủy phiên — nhãn và hành vi đổi theo trạng thái phiên.
                 Phục vụ không thấy; Hủy phiên chỉ QL chi nhánh + Quản trị NH. */}
-            {!readOnly && !session?.takeaway && canCloseTable && tableActionMode !== "none" ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleTableAction}
-                className="h-10 border-status-warning/40 bg-status-warning-subtle px-4 text-status-warning hover:bg-status-warning/15"
-              >
-                {tableActionLabel}
-              </Button>
-            ) : null}
-          </>
-        }
-      />
+              {!readOnly && !session?.takeaway && canCloseTable && tableActionMode !== "none" ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleTableAction}
+                  className="h-10 border-status-warning/40 bg-status-warning-subtle px-4 text-status-warning hover:bg-status-warning/15"
+                >
+                  {tableActionLabel}
+                </Button>
+              ) : null}
+            </>
+          }
+        />
+      )}
 
-      {!readOnly && staffCallId > 0 && (
+      {!workspace && !readOnly && staffCallId > 0 && (
         <StaffCallNotice notificationId={staffCallId} sessionId={tableSessionId} />
       )}
-      <div className="flex flex-1 flex-col gap-6 p-6 max-md:gap-4 max-md:p-4 sm:p-8 lg:flex-row items-start">
+      <div
+        className={
+          workspace
+            ? "flex min-h-0 flex-1 flex-col"
+            : "flex flex-1 flex-col items-start gap-6 p-6 max-md:gap-4 max-md:p-4 sm:p-8 lg:flex-row"
+        }
+      >
         {/* ============================================================
             2. CỘT TRÁI: CÁC LƯỢT GỌI MÓN (GOM CHUNG 1 CARD DUY NHẤT)
             ============================================================ */}
-        <div className="flex-1 w-full rounded-2xl border border-border-default/60 bg-surface-card p-6 shadow-xs max-md:min-w-0 max-md:p-4">
+        <div
+          className={
+            workspace
+              ? "min-h-0 flex-1 overflow-y-auto px-4 py-3"
+              : "w-full flex-1 rounded-2xl border border-border-default/60 bg-surface-card p-6 shadow-xs max-md:min-w-0 max-md:p-4"
+          }
+        >
           {isLoading && rounds.length === 0 ? (
             <p className="text-center text-text-tertiary py-8">Đang tải...</p>
-          ) : readOnly && isError && rounds.length === 0 ? (
+          ) : (workspace || readOnly) && isError && rounds.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-8">
               <p role="status" className="text-text-secondary">
                 Chưa tải được danh sách món.
@@ -675,7 +731,9 @@ export default function OrderDetailPage() {
                   )}
                 </p>
 
-                <div className="mt-4 divide-y divide-border-default/40">
+                <div
+                  className={cn("divide-y divide-border-default/40", workspace ? "mt-2" : "mt-4")}
+                >
                   {round.items.map((item) => {
                     // BEFORE_KITCHEN (CHỜ XÁC NHẬN / CHỜ CÂN): huỷ tự do, không tính tiền.
                     // AFTER_KITCHEN (ĐANG CHẾ BIẾN / ĐÃ PHỤC VỤ): phải chọn lý do huỷ.
@@ -685,9 +743,17 @@ export default function OrderDetailPage() {
                     const itemGrossTotal = itemNetTotal + itemDiscount
 
                     return (
-                      <div key={item.id} className="py-3.5 first:pt-0 last:pb-0">
+                      <div
+                        key={item.id}
+                        className={cn("first:pt-0 last:pb-0", workspace ? "py-2.5" : "py-3.5")}
+                      >
                         {/* Dòng 1: Tên món + Badge + Số lượng + Giá */}
-                        <div className="flex items-center justify-between gap-4 max-md:flex-wrap max-md:gap-2">
+                        <div
+                          className={cn(
+                            "flex items-center justify-between gap-4 max-md:flex-wrap max-md:gap-2",
+                            workspace && "flex-wrap gap-2",
+                          )}
+                        >
                           <div className="flex items-center gap-2.5 flex-wrap max-md:min-w-0 max-md:max-w-full max-md:wrap-anywhere">
                             <div className="flex flex-col gap-0.5">
                               <span className="text-sm font-bold text-text-primary">
@@ -775,15 +841,11 @@ export default function OrderDetailPage() {
           )}
 
           {/* Tổng cộng */}
-          {(readOnly || rounds.length > 0) && (
+          {!workspace && (readOnly || rounds.length > 0) && (
             <div className="mt-6 pt-5 border-t border-border-default/60 space-y-2">
               <div className="flex items-center justify-between pt-1 border-t border-border-default/30">
-                <span className="text-base font-bold text-text-secondary">
-                  {readOnly ? "Tạm tính" : "Tổng cộng"}
-                </span>
-                <span className="text-2xl font-bold text-brand-primary">
-                  {readOnly ? readOnlyTotal : formatVnd(totalAmount)}
-                </span>
+                <span className="text-base font-bold text-text-secondary">{"Tạm tính"}</span>
+                <span className="text-2xl font-bold text-brand-primary">{previewTotal}</span>
               </div>
             </div>
           )}
@@ -793,7 +855,7 @@ export default function OrderDetailPage() {
             3. CỘT PHẢI: THAO TÁC
             ============================================================ */}
         {/* Ẩn ở <md: hai nút này đã nằm ở thanh thao tác cố định đáy màn hình */}
-        {!readOnly && (
+        {!workspace && !readOnly && (
           <div className="hidden w-full shrink-0 md:block lg:w-[380px]">
             <div className="rounded-2xl border border-border-default/60 bg-surface-card p-6 shadow-xs flex flex-col">
               <p className="text-sm font-bold text-text-primary">Thao tác nhanh</p>
@@ -824,9 +886,52 @@ export default function OrderDetailPage() {
         )}
       </div>
 
+      {workspace && (
+        <footer className="shrink-0 space-y-2 border-t border-border-default bg-surface-page/40 p-4">
+          <div className="flex items-center justify-between gap-2 font-bold">
+            <span>Tạm tính</span>
+            <span className="text-lg text-brand-primary">{previewTotal}</span>
+          </div>
+          <div className="flex flex-wrap gap-2 empty:hidden">
+            {workspace.onAddItems && (
+              <Button type="button" className="min-h-11 flex-1" onClick={workspace.onAddItems}>
+                + Thêm món
+              </Button>
+            )}
+            {(!readOnly || workspace.onCheckout) && (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 flex-1"
+                onClick={checkout}
+                disabled={isProcessingPay}
+              >
+                {isProcessingPay ? "Đang xử lý..." : "Thanh toán"}
+              </Button>
+            )}
+          </div>
+          {!readOnly && (
+            <div className="flex flex-wrap gap-2">
+              {overflowActions.map((action) => (
+                <Button
+                  key={action.key}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="min-h-11 flex-1 whitespace-normal"
+                  onClick={action.onSelect}
+                >
+                  {action.key === "print" ? "In phiếu chế biến" : action.label}
+                </Button>
+              ))}
+            </div>
+          )}
+        </footer>
+      )}
+
       {/* <md: hai hành động CHÍNH của màn — "Thêm món" (FR-SRV-04) và "Thanh toán"
           (FR-PAY-01). Hành động phụ nằm ở menu "⋯" trên header. */}
-      {!readOnly && (
+      {!workspace && !readOnly && (
         <StickyActionBar>
           <Button
             type="button"
@@ -1082,7 +1187,7 @@ export default function OrderDetailPage() {
             đang được chế biến.
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter>
             <Button variant="outline" onClick={closeCancelDialog}>
               Không hủy
             </Button>

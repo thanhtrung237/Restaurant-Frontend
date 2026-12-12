@@ -110,6 +110,7 @@ const RestaurantReportsPage = lazy(() => import("@/features/restaurant-admin/pag
 const RestaurantConfigPage = lazy(
   () => import("@/features/restaurant-admin/pages/restaurant-config"),
 )
+const PrinterSettingsPage = lazy(() => import("@/features/cashier/pages/printer-settings"))
 
 // ---- Platform admin pages (Desktop / Quản trị nền tảng) ----
 const PlatformDashboardPage = lazy(() => import("@/features/platform-admin/pages/dashboard"))
@@ -313,6 +314,7 @@ export const router = createBrowserRouter([
               // rơi vào trang 404 nằm ngoài layout (không có menu để đi tiếp).
               { path: "staff", element: <BranchStaffPage /> },
               { path: "settings", element: <BranchManagerBranchConfigPage /> }, // CONFIG — chỉ cấu hình chi nhánh mình
+              { path: "settings/printers", element: <PrinterSettingsPage /> },
               { path: "manual-discount", element: <ManualDiscountPage /> }, // MANUAL_DISCOUNT
               { path: "audit-log", element: <RestaurantAuditLogPage /> }, // AUDIT_LOG (tương thích ngược) — chỉ đọc (R)
               { path: "roles-permissions", element: <RolesPermissionsPage /> },
@@ -391,6 +393,7 @@ export const router = createBrowserRouter([
               }, // OUT_OF_STOCK — Danh sách món đang hết hàng (GĐ2)
               { path: "staff", element: <StaffManagementPage /> }, // NHÂN VIÊN (3 tab)
               { path: "settings", element: <RestaurantConfigPage /> }, // CẤU HÌNH — chỉ cấp nhà hàng
+              { path: "settings/printers", element: <PrinterSettingsPage /> },
               { path: "roles-permissions", element: <RolesPermissionsPage /> },
               { path: "categories", element: <CategoryManagementPage /> },
               { path: "audit-log", element: <RestaurantAuditLogPage /> },

@@ -28,6 +28,7 @@ for (const waiterBranch of [2, 3]) {
       { id: 6, roleCode: "WAITER", branchId: waiterBranch, branchName: "Phục vụ" },
     ]
     let opened = false
+    const added: { dishId: number; quantity: number; optionItemIds?: number[] }[] = []
     await page.route("**/ws/**", (route) => route.abort())
     await page.route("**/api/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname
@@ -53,6 +54,42 @@ for (const waiterBranch of [2, 3]) {
       }
       if (path.endsWith("/table-sessions/31")) {
         data = { ...sessions[0], branchId: 2, tableName: "Bàn 02", status: "SERVING" }
+      }
+      if (path.endsWith("/branches/2/menu")) {
+        data = [
+          { dishId: 6, dishName: "Cơm sườn", effectivePrice: 30000, stockStatus: "AVAILABLE" },
+          { dishId: 7, dishName: "Phở gà", effectivePrice: 45000, stockStatus: "AVAILABLE" },
+        ]
+      }
+      if (path.endsWith("/dish-option-groups/dish/7")) {
+        data = [
+          {
+            optionGroupId: 9,
+            optionGroupName: "Món thêm",
+            selectionType: "REQUIRED",
+            minSelect: 1,
+            maxSelect: 1,
+          },
+        ]
+      }
+      if (path.endsWith("/option-items/group/9")) {
+        data = [{ id: 11, name: "Thêm trứng", extraPrice: 5000 }]
+      }
+      if (path.endsWith("/orders") && route.request().method() === "POST") {
+        const body = route.request().postDataJSON()
+        expect(body.tableSessionId).toBe(31)
+        added.push(...body.items)
+        data = { id: 100 + added.length, tableSessionId: 31 }
+      }
+      if (path.endsWith("/order-details/session/31")) {
+        data = added.map((item, index) => ({
+          id: index + 1,
+          orderId: index + 101,
+          dishName: item.dishId === 6 ? "Cơm sườn" : "Phở gà",
+          quantity: item.quantity,
+          price: item.dishId === 6 ? 30000 : 50000,
+          status: "PENDING",
+        }))
       }
       if (path.endsWith("/table-sessions/31/confirm-open")) {
         expect(route.request().method()).toBe("POST")
@@ -88,11 +125,37 @@ for (const waiterBranch of [2, 3]) {
     await dialog.locator('button[type="submit"]').click()
     await expect.poll(() => opened).toBe(true)
     await page.getByRole("button", { name: /Bàn 02.*Đang phục vụ/ }).click()
-    await expect(page).toHaveURL("/cashier/order/31")
-    await expect(page.getByRole("button", { name: /Thêm món vào bàn/ })).toBeVisible()
+    await expect(page).toHaveURL(/table-map\?selectedTable=2$/)
+    const orderPane = page.getByRole("complementary", { name: "Đơn món tại bàn" })
+    await expect(orderPane.getByRole("heading", { name: "Bàn 02 — Đơn món" })).toBeVisible()
+    await orderPane.getByRole("button", { name: /Thêm món/ }).click()
+    await page.getByRole("button", { name: /Cơm sườn/ }).click()
+    await page.getByRole("textbox", { name: "Số lượng Cơm sườn" }).fill("2")
+    await page.getByRole("button", { name: "Về sơ đồ bàn", exact: true }).click()
+    let leave = page.getByRole("dialog", { name: "Còn món chưa gửi bếp" })
+    await leave.getByRole("button", { name: "Bỏ món mới" }).click()
+    expect(added).toEqual([])
+    await orderPane.getByRole("button", { name: /Thêm món/ }).click()
+    await page.getByRole("button", { name: /Cơm sườn/ }).click()
+    await page.getByRole("button", { name: /Phở gà/ }).click()
+    const options = page.getByRole("dialog", { name: "Phở gà" })
+    await expect(options.getByRole("button", { name: "Thêm vào bàn" })).toBeDisabled()
+    await options.getByRole("checkbox", { name: /Thêm trứng/ }).check()
+    await options.getByRole("button", { name: "Thêm vào bàn" }).click()
+    expect(added).toEqual([])
+    await page.getByRole("button", { name: "Về sơ đồ bàn", exact: true }).click()
+    leave = page.getByRole("dialog", { name: "Còn món chưa gửi bếp" })
+    await leave.getByRole("button", { name: "Ở lại" }).click()
+    await page.getByRole("button", { name: "Gửi bếp (2 món)", exact: true }).click()
+    await expect(orderPane.getByText("Phở gà", { exact: true })).toBeVisible()
+    expect(added).toEqual([
+      { dishId: 6, quantity: 1 },
+      { dishId: 7, quantity: 1, optionItemIds: [11] },
+    ])
     await mockSessionRefresh(page)
     await page.goto("/cashier/table-map")
     await page.getByRole("button", { name: /Bàn 07.*Chờ thanh toán/ }).click()
+    await orderPane.getByRole("button", { name: "Thanh toán", exact: true }).click()
     await expect(page).toHaveURL("/cashier/checkout/33")
   })
 }
@@ -211,7 +274,7 @@ test("shows each active table total and updates it without inventing a missing a
   await expect(page.getByText(/Thêm hành/)).toBeVisible()
   await expect(page.getByText("Đã phục vụ", { exact: true })).toBeVisible()
   await expect(page.getByText("Chả giò", { exact: true })).toBeVisible()
-  await expect(page.getByText("125.000đ", { exact: true })).toBeVisible()
+  await expect(page.getByText(/125\.000\s*₫/).first()).toBeVisible()
   await expect(
     page.getByRole("button", {
       name: /Hủy món|Thêm món|Chuyển \/ Gộp bàn|In phiếu chế biến|Thanh toán/i,
@@ -229,6 +292,10 @@ test("shows each active table total and updates it without inventing a missing a
   await expect(waitingForPay.getByText(/^0\s*₫$/)).toBeVisible()
   expect([...requestedSessions].sort()).toEqual([32, 33])
   await waitingForPay.click()
+  await page
+    .getByRole("complementary", { name: "Đơn món tại bàn" })
+    .getByRole("button", { name: "Thanh toán", exact: true })
+    .click()
   await expect(page).toHaveURL("/cashier/checkout/33")
 })
 
@@ -354,9 +421,12 @@ test("staff receives an open-table request and can find the waiting table from t
   await expect(toasts).toHaveCount(1)
   await expect(toasts.first()).toBeVisible()
   await expect(toasts.first()).toContainText("Bàn 02")
-  const bounds = await toasts.first().boundingBox()
-  expect(bounds!.y).toBeLessThan(32)
-  expect(bounds!.x + bounds!.width).toBeGreaterThan(1408)
+  await expect
+    .poll(async () => {
+      const bounds = await toasts.first().boundingBox()
+      return Boolean(bounds && bounds.y < 32 && Math.abs(bounds.x + bounds.width / 2 - 720) < 2)
+    })
+    .toBe(true)
   await expect.poll(() => requests.sessions).toBeGreaterThan(before)
 
   await page.getByRole("main").getByRole("button", { name: "Thông báo", exact: true }).click()
@@ -478,7 +548,7 @@ test("keeps table map actions in one row after resizing and toggling the sidebar
     const rows = await toolbar
       .locator(":scope > :is(a, button)")
       .evaluateAll((controls) => controls.map((control) => control.getBoundingClientRect().top))
-    expect(rows).toHaveLength(5)
+    expect(rows).toHaveLength(4)
     expect(Math.max(...rows) - Math.min(...rows)).toBeLessThan(1)
     expect(await book.evaluate((button) => button.getBoundingClientRect().right)).toBeLessThan(
       width,
@@ -879,7 +949,7 @@ test("combines area, minimum capacity, status and search and resets them togethe
   await expect(garden.getByRole("button", { name: /^Bàn 09/ })).toHaveCount(0)
   await expect(page.getByRole("region", { name: "Chưa phân khu" })).toHaveCount(0)
 
-  await statusFilters.getByRole("button", { name: "Trống", exact: true }).click()
+  await statusFilters.getByRole("button", { name: /^Trống/ }).click()
   await area.click()
   await page.getByRole("option", { name: "Sân vườn", exact: true }).click()
   await expect(page.getByRole("region", { name: "Tầng 1", exact: true })).toHaveCount(0)
@@ -894,7 +964,7 @@ test("combines area, minimum capacity, status and search and resets them togethe
   await expect(area).toHaveText("Tất cả khu vực")
   await expect(capacity).toHaveText("Mọi sức chứa")
   await expect(search).toHaveValue("")
-  await expect(statusFilters.getByRole("button", { name: "Trống", exact: true })).toHaveAttribute(
+  await expect(statusFilters.getByRole("button", { name: /^Trống/ })).toHaveAttribute(
     "aria-pressed",
     "false",
   )

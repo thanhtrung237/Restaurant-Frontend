@@ -59,6 +59,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.full_browser_suite
         run: npm run test:qr -- --workers=2
 
+      - name: Test printer configuration and receipt printing
+        if: github.event_name != 'workflow_dispatch' || !inputs.full_browser_suite
+        run: npm run test:qr -- --workers=2 managed-printers.spec.ts invoice-print.spec.ts
+
       - name: Upload failed browser test report
         if: failure()
         uses: actions/upload-artifact@v6

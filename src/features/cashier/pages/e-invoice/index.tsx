@@ -30,6 +30,7 @@ import {
   formatInvoicePaidAt,
 } from "@/features/shared/invoices/invoice-filters"
 import { formatInvoiceIssuer, InvoicePrint, printInvoiceReceipt } from "./InvoicePrint"
+import { PrintAtCounter } from "../../lib/print-at-counter"
 import { groupInvoiceLines } from "./invoice-lines"
 import { getInvoiceReceiptAmounts } from "./invoice-receipt-amounts"
 import { isFullyPaidByVerifiedTransfer } from "./verified-transfer"
@@ -494,6 +495,7 @@ export default function EInvoicePage({ readOnly = false }: { readOnly?: boolean 
             <Printer aria-hidden="true" />
             In hóa đơn
           </Button>
+          {canPrint && <PrintAtCounter branchId={invoice.branchId} invoiceId={invoice.id} />}
           {detailsError && (
             <div role="alert" className="text-sm text-text-secondary">
               Chưa tải được các món trên hóa đơn.

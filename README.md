@@ -51,9 +51,9 @@ cùng mạng Docker với backend mang tên service `backend`.
 
 ## Tự in hóa đơn sau chuyển khoản QR
 
-Trên máy thu ngân Windows, vào **Settings → Bluetooth & devices → Printers & scanners**,
-tắt **Let Windows manage my default printer** và đặt **POS-80C** làm máy in mặc định.
-Trong **Printing preferences** của POS-80C, chọn **RECEIPT (80 mm × 297 mm)**.
+Trên máy thu ngân Windows, kết nối máy in để Windows nhận thiết bị. Nếu Windows
+yêu cầu driver, cài driver của máy in. Trong **Printing preferences** của POS-80C,
+chọn **RECEIPT (80 mm × 297 mm)**.
 
 Sau khi triển khai frontend, mở địa chỉ **POS dành cho nhân viên** bằng script
 sau trên máy Windows có cắm máy in:
@@ -62,7 +62,14 @@ sau trên máy Windows có cắm máy in:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\open-pos-print.ps1 -PosUrl 'https://<domain-POS>'
 ```
 
-Đăng nhập và chọn chi nhánh trên một máy in hóa đơn của chi nhánh đó. Giữ cửa sổ
+Khi chạy lần đầu, chọn máy in trong danh sách nếu Windows chưa dùng POS-80C
+làm mặc định. Xác nhận nếu muốn trình khởi chạy đặt máy đã chọn làm mặc định
+cho tài khoản Windows hiện tại. Để đổi máy, đóng cửa sổ TT-POS rồi chạy lại
+script với `-ChoosePrinter`.
+
+Đăng nhập và chọn chi nhánh trên PC thu ngân. Mở **Cấu hình → Máy in** bằng
+tài khoản quản lý để in thử hoặc bật/tắt tự in sau khi SePay xác nhận. Tùy chọn
+tự in được lưu theo chi nhánh trong hồ sơ Chrome của máy quầy. Giữ cửa sổ
 POS này mở trong ca làm việc. Khi webhook SePay trên backend xác nhận thanh toán
 đủ, cửa sổ nhận thông báo của chi nhánh, phát hành hóa đơn và gửi lệnh in ngay
 cả khi thu ngân đang ở màn khác. Cửa sổ xử lý các xác nhận kể từ lúc mở chế độ in.

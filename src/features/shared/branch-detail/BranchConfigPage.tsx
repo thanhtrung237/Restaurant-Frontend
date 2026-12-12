@@ -1,5 +1,8 @@
 import { BranchGeofenceConfig } from "./components/BranchGeofenceConfig"
 import { useEffect, useState } from "react"
+import { Link } from "react-router-dom"
+import { Printer } from "lucide-react"
+import { buttonVariants } from "@/components/ui/button"
 import { useToast } from "@/hooks/use-toast"
 import { PageHeader } from "@/components/layout/PageHeader"
 import {
@@ -222,6 +225,14 @@ export function BranchConfigPage({ branchId }: BranchConfigPageProps) {
       />
 
       <div className="flex flex-col gap-6 p-6 lg:p-8">
+        {!isRestaurantAdmin && (
+          <Link
+            to="printers"
+            className={buttonVariants({ variant: "outline", className: "self-start" })}
+          >
+            <Printer aria-hidden="true" className="size-4" /> Máy in
+          </Link>
+        )}
         {isRestaurantAdmin && <BranchGeofenceConfig branchId={branchId} readOnly={false} />}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr_auto]">
           <BranchConfigManagerTab

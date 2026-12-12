@@ -1,3 +1,4 @@
+import { formatDuration } from "@/lib/format-duration"
 import type { OrderDetailStatus } from "@/types/enums"
 
 export type KDSColumn = "AWAITING_CONFIRM" | "COOKING"
@@ -14,9 +15,7 @@ export function getWaitMinutes(timestamp: number | undefined, now: number) {
 }
 
 export function formatTimeAgo(minutes: number) {
-  if (minutes < 1) return "vừa gửi"
-  if (minutes < 60) return `${minutes} phút`
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+  return formatDuration(minutes)
 }
 
 export interface KDSTicketItem {

@@ -2,7 +2,7 @@ import { getStaffPaymentPaths } from "@/app/router/paths/staff-payment.paths"
 import { takeawayListPath } from "@/app/router/paths/takeaway.paths"
 import * as React from "react"
 import { useNavigate, useParams, generatePath } from "react-router-dom"
-import { ChevronLeft, Trash2, TriangleAlert } from "lucide-react"
+import { Trash2, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Divider } from "@/components/ui/divider"
 import { StatusBadge } from "@/components/common/StatusBadge"
@@ -32,6 +32,7 @@ import { ManualDiscountModal } from "@/features/cashier/components/ManualDiscoun
 import { PaymentMethodButtons } from "@/features/cashier/components/PaymentMethodButtons"
 import { cn } from "@/lib/utils"
 import { useIsMutating } from "@tanstack/react-query"
+import { CheckoutHeader } from "./CheckoutHeader"
 import { CheckoutLines } from "./CheckoutLines"
 import { qk } from "@/lib/query-keys"
 import { APP_ROLE } from "@/config/roles"
@@ -400,7 +401,6 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
   }
 
   const tableName = session.tableName || `Bàn #${session.tableId}`
-  const guestCount = session.guestCount || 0
   const waiterName = currentUser?.fullName || "Thu ngân"
 
   return (
@@ -408,29 +408,13 @@ function Checkout({ tableSessionId }: { tableSessionId?: number }) {
       {/* ============================================================
           1. CỘT TRÁI: DANH SÁCH MÓN ĐÃ GỌI
           ============================================================ */}
-      <div className="flex flex-1 flex-col">
-        {/* Thanh tiêu đề trắng + border-bottom, CHỈ trên cột trái — Figma "Thanh toán"
-            để cột thanh toán bên phải chạy suốt từ mép trên.
-            Ẩn ở <md: tiêu đề đã lên MobileHeader biến thể "back". */}
-        <div className="hidden flex-wrap items-center justify-between gap-3 border-b border-border-default bg-surface-card px-6 py-5 sm:px-8 md:flex">
-          <div>
-            <button
-              type="button"
-              onClick={goBack}
-              className="mb-1 flex items-center gap-1 text-xs font-medium text-text-tertiary hover:text-text-primary transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="size-3.5" />
-              <span>Quay lại</span>
-            </button>
-            <h1 className="text-2xl font-bold tracking-tight text-text-primary">
-              {tableName} · {session.takeaway ? "Thanh toán" : "Chốt bàn"}
-            </h1>
-            <p className="mt-1 text-sm text-text-tertiary">
-              {guestCount} khách · Phiên #{session.id} · Thu ngân: {waiterName}
-            </p>
-          </div>
-          <StatusBadge type="tableSession" status={session.status} />
-        </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <CheckoutHeader
+          session={session}
+          tableName={tableName}
+          cashierName={waiterName}
+          onBack={goBack}
+        />
 
         <div className="p-4 sm:p-8">
           {/* <md: badge trạng thái tách riêng vì thanh tiêu đề trên đã ẩn */}

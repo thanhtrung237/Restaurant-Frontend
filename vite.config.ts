@@ -27,6 +27,9 @@ export default defineConfig(({ mode, command, isPreview }) => {
       },
     },
     server: {
+      watch: {
+        ignored: ["**/public/downloads/**", "**/print-agent/**"],
+      },
       host: "0.0.0.0", // Cho phép truy cập từ các thiết bị khác trong mạng
       port: 5173,
       strictPort: true,

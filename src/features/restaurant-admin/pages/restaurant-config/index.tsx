@@ -1,5 +1,7 @@
 import * as React from "react"
-import { Button } from "@/components/ui/button"
+import { Link } from "react-router-dom"
+import { Printer } from "lucide-react"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { StickyActionBar } from "@/components/layout/StickyActionBar"
 import { useToast } from "@/hooks/use-toast"
 import { PageHeader } from "@/components/layout/PageHeader"
@@ -101,6 +103,12 @@ export default function RestaurantConfigPage() {
       />
 
       <div className="flex flex-col gap-6 p-6 lg:p-8">
+        <Link
+          to="printers"
+          className={buttonVariants({ variant: "outline", className: "self-start" })}
+        >
+          <Printer aria-hidden="true" className="size-4" /> Máy in
+        </Link>
         {isLoading ? (
           <p className="text-sm text-text-tertiary">Đang tải cấu hình nhà hàng...</p>
         ) : isError || !restaurant ? (

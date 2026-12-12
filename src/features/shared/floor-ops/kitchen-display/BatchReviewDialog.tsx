@@ -40,12 +40,19 @@ export interface BatchItemGroup {
 }
 
 export function groupItems(items: KDSTicketItem[]): BatchItemGroup[] {
-  return groupIdenticalDishes(items)
+  const bySession = new Map<number, KDSTicketItem[]>()
+  for (const item of items) {
+    const session = bySession.get(item.tableSessionId)
+    if (session) session.push(item)
+    else bySession.set(item.tableSessionId, [item])
+  }
+  return [...bySession.values()]
+    .flatMap(groupIdenticalDishes)
     .map((lines) => {
       const item = lines[0]
       const rounds = groupByRound(lines)
       return {
-        key: dishGroupKey(item),
+        key: `${item.tableSessionId}:${dishGroupKey(item)}`,
         item,
         items: lines,
         portions: countPortions(lines),
@@ -90,6 +97,7 @@ export function BatchReviewDialog({
 }: BatchReviewDialogProps) {
   const selectAllId = useId()
   const groups = useMemo(() => groupItems(items), [items])
+  const multipleTables = items.some((item) => item.tableSessionId !== items[0]?.tableSessionId)
   const selected = groups.map((group) =>
     group.items.filter((item) => selectedIds.has(item.orderDetailId)),
   )
@@ -170,6 +178,7 @@ export function BatchReviewDialog({
               <BatchReviewGroup
                 key={group.key}
                 group={group}
+                showTable={multipleTables}
                 selectedIds={selectedIds}
                 now={now}
                 submitting={submitting}
@@ -209,12 +218,14 @@ export function BatchReviewDialog({
 
 function BatchReviewGroup({
   group,
+  showTable,
   selectedIds,
   now,
   submitting,
   onSelectionChange,
 }: {
   group: BatchItemGroup
+  showTable: boolean
   selectedIds: ReadonlySet<number>
   now: number
   submitting: boolean
@@ -226,6 +237,7 @@ function BatchReviewGroup({
   const wait = getWaitMinutes(oldestAt, now)
   const checked = selectionState(items, selectedIds)
   const dishLabel = [
+    showTable ? item.tableName : "",
     item.dishName,
     ...(item.options ?? []).map((option) => option.optionItemName),
     item.note,
@@ -256,6 +268,9 @@ function BatchReviewGroup({
           className={cn(checkboxClass, "mt-0.5")}
         />
         <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {showTable && (
+            <span className="text-xs font-medium text-text-secondary">{item.tableName}</span>
+          )}
           <span className="break-words text-sm font-bold text-text-primary">{item.dishName}</span>
           {item.options?.length ? (
             <span className="flex flex-wrap gap-1">

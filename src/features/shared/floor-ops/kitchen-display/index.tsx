@@ -1,3 +1,4 @@
+import { formatDuration, kitchenWaitTone } from "@/lib/format-duration"
 import * as React from "react"
 import { useBranchOperationalPermissions } from "@/api/operational-permissions.api"
 import { Link, useLocation, useSearchParams } from "react-router-dom"
@@ -34,7 +35,6 @@ import { getOrderRoundPath } from "../notification-navigation"
 import {
   countPortions,
   dishGroupKey,
-  formatTimeAgo,
   getWaitMinutes,
   groupByRound,
   groupIdenticalDishes,
@@ -273,14 +273,14 @@ function WaitLabel({ minutes }: { minutes: number }) {
     <span
       className={cn(
         "shrink-0 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums",
-        minutes < 1
-          ? "bg-emerald-100 text-emerald-950"
-          : minutes > 10
-            ? "bg-amber-100 text-amber-950"
-            : "bg-surface-muted text-text-secondary",
+        {
+          danger: "bg-red-100 text-red-900",
+          warning: "bg-amber-100 text-amber-950",
+          normal: "bg-emerald-100 text-emerald-950",
+        }[kitchenWaitTone(minutes)],
       )}
     >
-      {formatTimeAgo(minutes)}
+      {formatDuration(minutes)}
     </span>
   )
 }
@@ -310,6 +310,7 @@ function KitchenTableTicket({
       aria-label={tableName}
       className={cn(
         "flex min-w-0 scroll-mt-24 flex-col rounded-card border border-border-default bg-surface-card p-3 sm:p-4",
+        cooking ? "border-t-2 border-t-amber-500" : "border-t-2 border-t-blue-700",
         focusedOrder !== undefined && "border-brand-primary ring-1 ring-brand-primary/30",
       )}
     >
@@ -347,7 +348,7 @@ function KitchenTableTicket({
                   </p>
                 ) : null}
                 {item.note ? (
-                  <p className="text-xs font-medium text-text-secondary">Ghi chú: {item.note}</p>
+                  <p className="text-xs italic text-text-secondary">Ghi chú: {item.note}</p>
                 ) : null}
                 {item.isTakeAway ? <p className="text-xs text-text-secondary">Mang về</p> : null}
                 {item.weightKg != null ? (
@@ -380,7 +381,7 @@ function KitchenTableTicket({
       ) : pending.length && onReview ? (
         <Button
           type="button"
-          className="w-full bg-blue-700 px-2 text-white hover:bg-blue-800"
+          className="min-h-12 w-full bg-blue-700 px-2 text-white hover:bg-blue-800"
           onClick={(event) => onReview(pending, event.currentTarget, focusedOrder)}
         >
           Xác nhận món
@@ -639,11 +640,12 @@ export default function KitchenDisplayPage() {
     items: KDSTicketItem[],
     trigger: HTMLButtonElement,
     focusedOrder?: number,
+    acrossTables = false,
   ) {
     batchTriggerRef.current = trigger
     const rounds = groupByRound(items)
     setBatchModalState({
-      tableName: formatTableName(items[0].tableName),
+      tableName: acrossTables ? "Các bàn đang hiển thị" : formatTableName(items[0].tableName),
       items: rounds.flatMap(([, roundItems]) => roundItems),
       selectedIds: new Set(
         items
@@ -788,11 +790,11 @@ export default function KitchenDisplayPage() {
       )
 
       const printable = selectedItems.filter((item) => statuses.get(item.id) === "PREPARING")
-      if (printable.length) {
+      for (const items of groupTicketsByTable(printable)) {
         printKitchenSlip({
           branchName: branch?.name,
-          tableName,
-          items: printable,
+          tableName: formatTableName(items[0].tableName),
+          items,
           onPrintComplete: () => restoreBatchFocus(trigger),
         })
       }
@@ -893,24 +895,32 @@ export default function KitchenDisplayPage() {
   const matchesSearch = (ticket: KDSTicketItem) =>
     normalizeSearch(formatTableName(ticket.tableName)).includes(query) ||
     normalizeSearch(ticket.dishName).includes(query)
+  const [newestFirst, setNewestFirst] = React.useState(false)
   const matchingGroups = {
     AWAITING_CONFIRM: groupTicketsByTable(byColumn.AWAITING_CONFIRM).filter((group) =>
       group.some(matchesSearch),
     ),
     COOKING: groupTicketsByTable(byColumn.COOKING).filter((group) => group.some(matchesSearch)),
   }
+  if (newestFirst) {
+    for (const groups of Object.values(matchingGroups))
+      groups.sort((a, b) => getOldestWait(a) - getOldestWait(b))
+  }
   const columns = MOBILE_TABS.map((tab) => tab.value)
-  const populatedColumns = columns.filter((column) => matchingGroups[column].length > 0)
-  const desktopColumns =
-    activeFilter === "ALL"
-      ? populatedColumns.length > 0
-        ? populatedColumns
-        : ["AWAITING_CONFIRM"]
-      : [activeFilter]
+  const desktopColumns = activeFilter === "ALL" ? columns : [activeFilter]
   const splitColumns = desktopColumns.length > 1
   const loadError = sessionsError ? getErrorMessage(sessionsError) : detailsError
   const isLoading = sessionsLoading || (Boolean(sessions?.length) && !detailsLoaded)
-  const subtitle = isLoading ? "Đang tải món…" : buildSubtitle(totalCount)
+  const subtitle = isLoading
+    ? "Đang tải món…"
+    : [
+        buildSubtitle(totalCount),
+        pendingTickets.length
+          ? `Món chờ lâu nhất ${formatDuration(getOldestWait(pendingTickets))}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
   const orderPath = hasNotification ? getOrderRoundPath(role, targetSession, targetOrder) : null
   const relatedSession = hasNotification
     ? sessions?.find((session) => session.id === targetSession)
@@ -943,7 +953,7 @@ export default function KitchenDisplayPage() {
         aria-pressed={active}
         onClick={onClick}
         className={cn(
-          "gap-1.5 px-3 text-xs sm:text-sm",
+          "min-h-11 gap-1.5 rounded-full px-3 text-xs sm:text-sm",
           active && "bg-brand-primary-subtle text-orange-950 hover:bg-brand-primary-subtle",
         )}
       >
@@ -999,6 +1009,15 @@ export default function KitchenDisplayPage() {
               className="h-11 border-border-default bg-surface-card placeholder:text-text-secondary"
             />
           </div>
+          <select
+            aria-label="Sắp xếp phiếu bếp"
+            className="min-h-11 rounded-lg border border-border-default bg-surface-card px-3"
+            value={newestFirst ? "new" : "old"}
+            onChange={(event) => setNewestFirst(event.target.value === "new")}
+          >
+            <option value="old">Chờ lâu nhất trước</option>
+            <option value="new">Mới nhất trước</option>
+          </select>
           {pendingTickets.length > 0 ? (
             <p className="flex items-center gap-1.5 text-xs text-text-secondary">
               Chờ xác nhận lâu nhất <WaitLabel minutes={getOldestWait(pendingTickets)} />
@@ -1006,6 +1025,11 @@ export default function KitchenDisplayPage() {
           ) : null}
         </div>
 
+        <p className="text-xs text-text-secondary">
+          Đồng hồ · <strong className="text-green-800">Dưới 10 phút</strong> ·{" "}
+          <strong className="text-amber-800">10–20 phút</strong> ·{" "}
+          <strong className="text-red-800">Trên 20 phút</strong>
+        </p>
         {hasNotification ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border-default bg-surface-card px-4 py-2.5">
             <p role="status" className="text-sm font-medium">
@@ -1041,14 +1065,13 @@ export default function KitchenDisplayPage() {
           </p>
         ) : null}
 
-        <div
-          className={cn(
-            "grid items-start gap-4",
-            splitColumns && "md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
-          )}
-        >
+        <div className={cn("grid items-start gap-4", splitColumns && "md:grid-cols-2")}>
           {MOBILE_TABS.map(({ value: column, label, dotColor }) => {
             const groups = matchingGroups[column]
+            const pending =
+              column === "AWAITING_CONFIRM" && canConfirm
+                ? groups.flat().filter((ticket) => ticket.status === "PENDING")
+                : []
             const itemCount = groups.reduce((sum, group) => sum + countPortions(group), 0)
             return (
               <section
@@ -1068,16 +1091,24 @@ export default function KitchenDisplayPage() {
                   <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-text-secondary">
                     {itemCount} món
                   </span>
+                  {pending.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="ml-auto min-h-11 text-blue-800"
+                      onClick={(event) =>
+                        openBatchReview(pending, event.currentTarget, undefined, true)
+                      }
+                    >
+                      Xác nhận tất cả
+                    </Button>
+                  )}
                 </div>
                 {groups.length > 0 ? (
                   <div
                     className={cn(
                       "grid gap-2.5 sm:grid-cols-2",
-                      splitColumns
-                        ? column === "AWAITING_CONFIRM"
-                          ? "md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3"
-                          : "md:grid-cols-1"
-                        : "xl:grid-cols-3",
+                      splitColumns ? "md:grid-cols-1 xl:grid-cols-2" : "xl:grid-cols-3",
                     )}
                   >
                     {groups.map((items) => (

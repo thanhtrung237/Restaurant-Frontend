@@ -36,9 +36,11 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { useAuthStore } from "@/stores/auth.store"
+import { CheckoutHeader } from "../checkout/CheckoutHeader"
 import { CheckoutLines } from "../checkout/CheckoutLines"
 import { qk } from "@/lib/query-keys"
 import { InvoicePrint, printInvoiceReceipt, type InvoiceAmountRow } from "../e-invoice/InvoicePrint"
+import { PrintAtCounter } from "../../lib/print-at-counter"
 import { groupInvoiceLines } from "../e-invoice/invoice-lines"
 import { isFullyPaidByVerifiedTransfer } from "../e-invoice/verified-transfer"
 
@@ -407,9 +409,11 @@ function QrTransferPayment({ tableSessionId }: { tableSessionId?: number }) {
   // Màn con — gọi TRƯỚC các nhánh return sớm (quy tắc hook).
   usePageHeader({
     title: session
-      ? `${session.tableName || `Bàn #${session.tableId}`} · Chuyển khoản`
-      : "Thanh toán chuyển khoản",
-    subtitle: session ? `${session.guestCount || 0} khách · Phiên #${session.id}` : undefined,
+      ? `${session.tableName || `Bàn #${session.tableId}`} · ${session.takeaway ? "Thanh toán" : "Chốt bàn"}`
+      : "Chốt bàn",
+    subtitle: session
+      ? `${session.guestCount || 0} khách · Phiên #${session.id} · ${currentUser?.fullName || "Thu ngân"}`
+      : undefined,
   })
 
   if (sessionLoading || orderDetailsLoading) {
@@ -440,7 +444,6 @@ function QrTransferPayment({ tableSessionId }: { tableSessionId?: number }) {
   }
 
   const tableName = session.tableName || `Bàn #${session.tableId}`
-  const guestCount = session.guestCount || 0
   const waiterName = currentUser?.fullName || "Thu ngân"
   const prebillAmounts: InvoiceAmountRow[] = [
     { label: "Tiền hàng", amount: bill?.grossSubTotal ?? 0 },
@@ -465,25 +468,23 @@ function QrTransferPayment({ tableSessionId }: { tableSessionId?: number }) {
         />
       )}
       {/* CỘT TRÁI: DANH SÁCH MÓN */}
-      <div className="flex-1 p-6 sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          {/* Ẩn ở <md: tiêu đề đã lên MobileHeader (màn con, biến thể "back") */}
-          <div className="hidden md:block">
-            <h1 className="text-2xl font-bold tracking-tight text-text-primary">
-              {tableName} · Chốt bàn
-            </h1>
-            <p className="mt-1 text-sm text-text-tertiary">
-              {guestCount} khách · Phiên #{session.id} · Thu ngân: {waiterName}
-            </p>
-          </div>
-          <StatusBadge type="tableSession" status={session.status} />
-        </div>
-
-        <CheckoutLines
-          details={orderDetails}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <CheckoutHeader
           session={session}
-          busy={isConfirming || invoiceCreating}
+          tableName={tableName}
+          cashierName={waiterName}
+          onBack={goBack}
         />
+        <div className="p-4 sm:p-8">
+          <div className="mb-4 md:hidden">
+            <StatusBadge type="tableSession" status={session.status} />
+          </div>
+          <CheckoutLines
+            details={orderDetails}
+            session={session}
+            busy={isConfirming || invoiceCreating}
+          />
+        </div>
       </div>
 
       {/* CỘT PHẢI: THANH TOÁN QR */}
@@ -716,6 +717,9 @@ function QrTransferPayment({ tableSessionId }: { tableSessionId?: number }) {
                 >
                   In tạm tính có QR
                 </Button>
+                {invoice && (
+                  <PrintAtCounter branchId={invoice.branchId} invoiceId={invoice.id} prebill />
+                )}
                 <Button
                   type="button"
                   variant="outline"

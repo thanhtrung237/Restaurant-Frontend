@@ -37,8 +37,6 @@ export interface TableCardProps {
   guestCount?: number
   /** Tạm tính hoá đơn hiện tại của bàn, VD "320.000VND" hoặc "—" */
   subtotal?: string
-  /** Icon phụ góc trên bên phải (cạnh dot trạng thái) */
-  topRightIcon?: React.ReactNode
   selected?: boolean
   compactOnMobile?: boolean
   disabled?: boolean
@@ -237,7 +235,6 @@ export function TableCard({
   timeText,
   guestCount,
   subtotal,
-  topRightIcon,
   selected,
   onClick,
   className,
@@ -352,13 +349,14 @@ export function TableCard({
     <button
       type="button"
       disabled={disabled}
+      aria-pressed={onClick ? selected : undefined}
       onClick={onClick ? () => onClick(table) : undefined}
       className={cn(
         "group relative flex w-full flex-col rounded-[16px] border-[1.5px] text-left transition-colors cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary disabled:cursor-default",
-        compactOnMobile ? "min-h-24 min-w-0 p-2.5 lg:min-h-48 lg:p-5" : "h-48 p-5",
+        compactOnMobile ? "min-h-24 min-w-0 p-2.5 lg:min-h-30 lg:p-3" : "h-48 p-5",
         style.border,
         style.bg,
-        selected && "ring-2 ring-brand-primary ring-offset-2",
+        selected && "border-[2.5px] bg-white shadow-sm dark:bg-zinc-800",
         className,
       )}
     >
@@ -367,17 +365,16 @@ export function TableCard({
         <span
           className={cn(
             "min-w-0 break-words font-bold tracking-tight text-text-primary",
-            compactOnMobile ? "text-base leading-snug lg:text-2xl" : "text-2xl",
+            compactOnMobile ? "text-base leading-snug lg:text-lg" : "text-2xl",
           )}
         >
           {table.name}
         </span>
         <div className="flex items-center gap-1.5 shrink-0">
-          {topRightIcon}
           <span
             className={cn(
               "rounded-full",
-              compactOnMobile ? "mt-1 size-2.5 lg:size-3.5" : "size-3.5",
+              compactOnMobile ? "mt-1 size-2.5" : "size-3.5",
               style.dot,
             )}
           />
@@ -393,9 +390,7 @@ export function TableCard({
         <span
           className={cn(
             "inline-flex max-w-full items-center rounded-pill border py-0.5 text-xs font-semibold shadow-2xs",
-            compactOnMobile
-              ? "px-1.5 leading-tight lg:px-3.5 lg:leading-normal"
-              : "px-3.5 tracking-wide",
+            compactOnMobile ? "px-1.5 leading-tight lg:px-2" : "px-3.5 tracking-wide",
             style.chip,
           )}
         >
@@ -413,7 +408,7 @@ export function TableCard({
         className={cn(
           "break-words font-medium",
           compactOnMobile
-            ? "mt-1 text-xs text-text-secondary lg:mt-3.5 lg:min-h-5 lg:text-sm"
+            ? "mt-1 text-xs text-text-secondary lg:mt-2"
             : "mt-3.5 min-h-5 text-sm text-text-tertiary",
         )}
       >
@@ -428,11 +423,13 @@ export function TableCard({
             compactOnMobile && subtotal === "—" && "hidden lg:flex",
           )}
         >
-          <span className="text-sm text-[#94A3B8] dark:text-zinc-500">Tạm tính</span>
+          <span className={cn("text-text-secondary", compactOnMobile ? "text-xs" : "text-sm")}>
+            Tạm tính
+          </span>
           <span
             className={cn(
               "font-bold text-text-primary",
-              compactOnMobile ? "text-sm lg:text-xl" : "text-xl",
+              compactOnMobile ? "text-sm lg:text-base" : "text-xl",
             )}
           >
             {subtotal}

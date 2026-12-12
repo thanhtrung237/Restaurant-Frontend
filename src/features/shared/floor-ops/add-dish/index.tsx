@@ -1,5 +1,18 @@
+import { getStaffPaymentPaths } from "@/app/router/paths/staff-payment.paths"
+import { useCashierWaiter } from "@/hooks/use-cashier-waiter"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { useBillPreview, useOrderDetailsBySession } from "@/features/shared/floor-ops/api"
+import { StatusBadge } from "@/components/common/StatusBadge"
+import { formatCurrency } from "@/lib/format"
 import * as React from "react"
-import { useNavigate, useParams, generatePath } from "react-router-dom"
+import { useBlocker, useNavigate, useParams, generatePath } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
 import { ChevronLeft, Search, ShoppingCart, Trash2, Utensils } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -28,7 +41,7 @@ import type { BranchMenuItem, DishOptionGroup, OptionItem } from "@/types/models
 import type { OrderDetailAddRequest } from "@/types/requests"
 import { DishOptionPicker, getUnitPrice } from "./DishOptionPicker"
 
-const formatVnd = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`
+const formatVnd = formatCurrency
 
 const ALL_CATEGORY_ID = "all"
 const MAX_LINE_QUANTITY = 999
@@ -55,19 +68,34 @@ interface SelectedLine {
  *    được set = tài khoản nhân viên đang thao tác)
  *
  */
-export default function AddDishPage({ takeaway = false }: { takeaway?: boolean }) {
-  const { orderId } = useParams<{ orderId: string }>() // Thực chất là tableSessionId
+type DishWorkspace = { orderId: number; onBack: () => void }
+
+export default function AddDishPage({
+  takeaway = false,
+  workspace,
+}: { takeaway?: boolean; workspace?: DishWorkspace } = {}) {
+  const params = useParams<{ orderId: string }>()
+  const orderId = workspace ? String(workspace.orderId) : params.orderId
   const activeBranch = useAuthStore((state) => state.branchId)
   return (
     <AddDishForm
       key={takeaway ? `takeaway-${activeBranch}-${orderId ?? "new"}` : orderId}
       orderId={orderId}
       takeaway={takeaway}
+      onBack={workspace?.onBack}
     />
   )
 }
 
-function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolean }) {
+function AddDishForm({
+  orderId,
+  takeaway,
+  onBack,
+}: {
+  orderId?: string
+  takeaway: boolean
+  onBack?: () => void
+}) {
   const { toast } = useToast()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -80,6 +108,7 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
   const addingToTakeaway = takeaway && !creatingTakeaway
 
   const role = useAuthStore((s) => s.role)
+  const { allowed: canAlsoServe } = useCashierWaiter()
   /**
    * Nút "Quay lại" ở đây nói rõ "Về Order chi tiết", nên fallback cũng phải là Order chi tiết
    * của ĐÚNG vai trò (màn này dùng chung cho Phục vụ / QL chi nhánh / Quản trị NH). Thiếu
@@ -105,6 +134,15 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
 
   const sessionQuery = useTableSession(tableSessionId)
   const session = sessionQuery.data
+  const canEditTable =
+    takeaway ||
+    !onBack ||
+    (session?.status === "SERVING" &&
+      session.branchId === activeBranch &&
+      (role !== APP_ROLE.CASHIER || canAlsoServe))
+  const bill = useBillPreview(tableSessionId)
+  const details = useOrderDetailsBySession(tableSessionId)
+  const ordered = details.data?.filter((item) => item.status !== "CANCELLED") ?? []
   const editableTakeaway =
     session?.takeaway &&
     session.branchId === activeBranch &&
@@ -121,11 +159,15 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
   const createOrderMutation = useCreateOrder()
   const createTakeaway = useCreateTakeaway()
   const [customerName, setCustomerName] = React.useState("")
+  const checkoutPaths = getStaffPaymentPaths(role)
   const submittingRef = React.useRef(false)
 
   const [searchText, setSearchText] = React.useState("")
   const [activeCategoryId, setActiveCategoryId] = React.useState<string>(ALL_CATEGORY_ID)
   const [selected, setSelected] = React.useState<SelectedLine[]>([])
+  const [leaving, setLeaving] = React.useState(false)
+  const allowExit = React.useRef(false)
+  const blocker = useBlocker(() => selected.length > 0 && !allowExit.current)
   const [picker, setPicker] = React.useState<{
     dish: BranchMenuItem
     groups: DishOptionGroup[]
@@ -242,8 +284,26 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
   const sending = createOrderMutation.isPending || createTakeaway.isPending
   const busy = loadingDishId !== undefined || sending
 
+  function exitEditor() {
+    if (onBack) onBack()
+    else if (takeaway) navigate(takeawayPath)
+    else goBack()
+  }
+
+  function askToLeave() {
+    if (selected.length) setLeaving(true)
+    else exitEditor()
+  }
+
+  function leaveAfterSave() {
+    allowExit.current = true
+    if (blocker.state === "blocked") blocker.proceed()
+    else exitEditor()
+  }
+
   async function handleConfirm() {
-    if (!selected.length || busy || submittingRef.current || !branchId) return
+    if (busy || !canEditTable) return
+    if (!selected.length || submittingRef.current || !branchId) return
 
     const items: OrderDetailAddRequest[] = selected.map((line) => ({
       dishId: line.dish.dishId,
@@ -262,7 +322,9 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
           items,
         })
         toast({ title: `Đã gửi bếp · ${order.label}`, variant: "success" })
-        navigate(takeawayPath, { replace: true })
+        allowExit.current = true
+        if (blocker.state === "blocked") blocker.proceed()
+        else navigate(takeawayPath, { replace: true })
         return
       }
       if (!tableSessionId) return
@@ -271,10 +333,11 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
         items,
         orderedById: account?.id,
       })
+      void queryClient.invalidateQueries({ queryKey: qk.tableSessions.billPreview(tableSessionId) })
       if (addingToTakeaway) {
         void queryClient.invalidateQueries({ queryKey: takeawayOrdersKey(branchId) })
         toast({ title: `Đã gửi thêm món · Mang về #${tableSessionId}`, variant: "success" })
-        navigate(takeawayPath, { replace: true })
+        leaveAfterSave()
         return
       }
       toast({
@@ -284,7 +347,7 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
           : `${totalQuantity} món · ${formatVnd(totalAmount)}`,
         variant: "success",
       })
-      goBack()
+      leaveAfterSave()
     } catch (error) {
       if (addingToTakeaway) void sessionQuery.refetch()
       toast({
@@ -304,14 +367,14 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
       ? tableSessionId
         ? `Thêm món · Mang về #${tableSessionId}`
         : "Thêm món mang về"
-      : `Thêm món vào bàn — ${tableName}`
+      : `Thêm món cho ${tableName}`
   const submitLabel = sending
     ? "Đang gửi…"
     : creatingTakeaway
       ? "Gửi bếp"
       : addingToTakeaway
         ? "Gửi thêm món"
-        : "Xác nhận thêm món"
+        : `Gửi bếp${totalQuantity ? ` (${totalQuantity} món)` : ""}`
 
   const header = (
     <PageHeader
@@ -320,10 +383,10 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
       actions={
         <button
           type="button"
-          onClick={takeaway ? () => navigate(takeawayPath) : goBack}
+          onClick={askToLeave}
           className="inline-flex items-center gap-1 text-sm font-medium text-text-tertiary hover:text-text-primary transition-colors cursor-pointer"
         >
-          <ChevronLeft className="size-4" /> {takeaway ? "Về đơn mang về" : "Về đơn món"}
+          <ChevronLeft className="size-4" /> {takeaway ? "Về đơn mang về" : "Về sơ đồ bàn"}
         </button>
       }
     />
@@ -362,13 +425,23 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
   }
 
   return (
-    <div className="flex flex-1 flex-col min-h-screen bg-surface-page">
+    <div className={cn("flex flex-1 flex-col bg-surface-page", "min-h-screen")}>
       {header}
-      <div className="flex flex-1 flex-col gap-6 p-6 sm:p-8 lg:flex-row items-start">
+      <div
+        className={cn(
+          "flex flex-1 flex-col items-start gap-6 p-6 sm:p-8 lg:flex-row",
+          onBack && "lg:gap-4 lg:p-4",
+        )}
+      >
         {/* ============================================================
             2. CỘT TRÁI: DANH SÁCH MÓN (menu chi nhánh)
             ============================================================ */}
-        <div className="flex-1 w-full rounded-2xl border border-border-default/60 bg-surface-card p-6 shadow-xs">
+        <div className="w-full min-w-0 flex-1 rounded-2xl border border-border-default/60 bg-surface-card p-6 shadow-xs">
+          {!canEditTable && session && (
+            <p role="status" className="mb-3 text-sm text-status-warning">
+              Phiên bàn hiện không thể nhận thêm món.
+            </p>
+          )}
           <div className="relative">
             <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-text-tertiary" />
             <Input
@@ -409,7 +482,12 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
             ) : filteredItems.length === 0 ? (
               <p className="py-8 text-center text-text-tertiary">Không tìm thấy món phù hợp.</p>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <div
+                className={cn(
+                  "grid grid-cols-1 gap-3 sm:grid-cols-2",
+                  "xl:grid-cols-3 2xl:grid-cols-4",
+                )}
+              >
                 {filteredItems.map((dish) => {
                   const outOfStock = dish.stockStatus === "OUT_OF_STOCK"
                   const inCart = selected.reduce(
@@ -420,11 +498,11 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
                     <button
                       key={dish.dishId}
                       type="button"
-                      disabled={outOfStock || createOrderMutation.isPending}
+                      disabled={!canEditTable || outOfStock || createOrderMutation.isPending}
                       aria-busy={loadingDishId === dish.dishId || undefined}
                       onClick={(event) => void chooseDish(dish, event.currentTarget)}
                       className={cn(
-                        "flex items-center gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer",
+                        "relative flex min-w-0 flex-col items-stretch gap-2 rounded-xl border p-2.5 text-left transition-colors cursor-pointer",
                         outOfStock
                           ? "cursor-not-allowed border-border-default/60 bg-surface-muted/50 opacity-60"
                           : inCart
@@ -432,7 +510,7 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
                             : "border-border-default bg-surface-card hover:border-border-strong",
                       )}
                     >
-                      <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-muted text-xl">
+                      <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg bg-surface-muted text-xl">
                         {dish.imageUrl ? (
                           <img
                             src={dish.imageUrl}
@@ -444,7 +522,7 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-text-primary">
+                        <p className="wrap-anywhere text-sm font-bold text-text-primary">
                           {dish.dishName}
                         </p>
                         <p className="mt-0.5 text-sm font-semibold text-brand-primary">
@@ -456,9 +534,12 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
                         ) : loadingDishId === dish.dishId ? (
                           <p className="mt-0.5 text-xs text-text-secondary">Đang tải tùy chọn…</p>
                         ) : inCart > 0 ? (
-                          <p className="mt-0.5 text-xs font-medium text-brand-primary">
-                            Đã chọn x{inCart}
-                          </p>
+                          <span
+                            aria-label={`Đã chọn ${inCart}`}
+                            className="absolute right-4 top-4 grid size-7 place-items-center rounded-full bg-brand-primary text-xs font-bold text-text-on-brand"
+                          >
+                            {inCart}
+                          </span>
                         ) : null}
                       </div>
                     </button>
@@ -472,126 +553,194 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
         {/* ============================================================
             3. CỘT PHẢI: GIỎ TẠM + XÁC NHẬN
             ============================================================ */}
-        <div className="w-full shrink-0 lg:w-[380px]">
-          <div className="sticky top-6 flex flex-col rounded-2xl border border-border-default/60 bg-surface-card p-6 shadow-xs">
-            <p className="flex items-center gap-2 text-sm font-bold text-text-primary">
-              <ShoppingCart className="size-4" />
-              Món sẽ thêm ({totalQuantity})
-            </p>
-            {creatingTakeaway && (
-              <label className="mt-4 block space-y-1.5 text-sm font-medium">
-                Tên khách <span className="text-text-secondary">(tùy chọn)</span>
-                <Input
-                  value={customerName}
-                  disabled={busy}
-                  maxLength={100}
-                  onChange={(event) => setCustomerName(event.target.value)}
-                  placeholder="Tên để gọi khi đơn sẵn sàng"
-                />
-              </label>
-            )}
-
-            {selected.length === 0 ? (
-              <p className="mt-6 text-center text-sm text-text-tertiary">
-                Chọn món từ danh sách bên trái để thêm vào bàn.
-              </p>
-            ) : (
-              <div className="mt-4 max-h-[50vh] space-y-3 overflow-y-auto pr-1">
-                {selected.map((line) => (
-                  <div key={line.id} className="rounded-lg border border-border-default/60 p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-semibold text-text-primary">
-                        {line.dish.dishName}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelected((prev) => prev.filter((item) => item.id !== line.id))
-                        }
-                        disabled={busy}
-                        aria-label="Bỏ món"
-                        className="shrink-0 text-text-tertiary hover:text-status-danger transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </div>
-                    {line.configurable ? (
-                      <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-text-secondary">
-                        {line.options.length ? (
-                          <p className="min-w-0 break-words">
-                            {line.options.map((option) => option.name).join(" · ")}
-                          </p>
-                        ) : null}
-                        <Button
-                          type="button"
-                          variant="link"
-                          size="sm"
-                          className="h-auto p-0"
-                          disabled={busy}
-                          onClick={(event) => void chooseDish(line.dish, event.currentTarget, line)}
+        {
+          <div className={cn("w-full shrink-0", onBack ? "lg:w-[min(38%,24rem)]" : "lg:w-[380px]")}>
+            <div className="sticky top-6 flex flex-col rounded-2xl border border-border-default/60 bg-surface-card p-6 shadow-xs">
+              {tableSessionId && (
+                <details className="mb-4 rounded-lg border border-border-default px-3">
+                  <summary className="cursor-pointer py-3 text-sm font-semibold">
+                    Đã gọi · {ordered.reduce((sum, item) => sum + item.quantity, 0)} món ·{" "}
+                    {typeof bill.data?.grandTotal === "number"
+                      ? formatCurrency(bill.data.grandTotal)
+                      : "—"}
+                  </summary>
+                  {details.isLoading ? (
+                    <p className="pb-3 text-sm">Đang tải món…</p>
+                  ) : (
+                    <ul className="divide-y divide-border-default">
+                      {ordered.map((item) => (
+                        <li
+                          key={item.id}
+                          className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
                         >
-                          Sửa tùy chọn
-                        </Button>
-                      </div>
-                    ) : null}
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                      <QuantityStepper
-                        value={line.quantity}
-                        onChange={(quantity) => updateLine(line.id, { quantity })}
-                        inputLabel={`Số lượng ${line.dish.dishName}`}
-                        max={MAX_LINE_QUANTITY}
-                        disabled={busy}
-                        variant="simple"
-                      />
-                      <span className="text-sm font-bold text-text-primary">
-                        {line.dish.soldByWeight
-                          ? `${formatVnd(getUnitPrice(line.dish, line.options))}/kg · Chờ cân`
-                          : formatVnd(getUnitPrice(line.dish, line.options) * line.quantity)}
-                      </span>
-                    </div>
-                    <input
-                      value={line.note}
-                      onChange={(e) => updateLine(line.id, { note: e.target.value })}
-                      disabled={sending}
-                      placeholder="Ghi chú (vd: ít cay)..."
-                      className="mt-2 w-full rounded-md border border-border-default bg-surface-page px-2.5 py-1.5 text-xs text-text-primary placeholder:text-text-tertiary outline-none focus:border-brand-primary"
-                    />
-                    {showPackingOption && (
-                      <label className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-text-secondary">
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-brand-primary"
-                          checked={Boolean(line.isTakeAway)}
-                          disabled={busy}
-                          onChange={(event) =>
-                            updateLine(line.id, { isTakeAway: event.target.checked })
+                          <span>
+                            {item.quantity}× {item.dishName}
+                          </span>
+                          <StatusBadge type="orderDetail" status={item.status} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </details>
+              )}
+              <p className="flex items-center gap-2 text-sm font-bold text-text-primary">
+                <ShoppingCart className="size-4" />
+                Món mới · chưa gửi bếp ({totalQuantity})
+              </p>
+              {creatingTakeaway && (
+                <label className="mt-4 block space-y-1.5 text-sm font-medium">
+                  Tên khách <span className="text-text-secondary">(tùy chọn)</span>
+                  <Input
+                    value={customerName}
+                    disabled={busy}
+                    maxLength={100}
+                    onChange={(event) => setCustomerName(event.target.value)}
+                    placeholder="Tên để gọi khi đơn sẵn sàng"
+                  />
+                </label>
+              )}
+
+              {selected.length === 0 ? (
+                <p className="mt-6 text-center text-sm text-text-tertiary">
+                  Chọn món từ danh sách bên trái để thêm vào bàn.
+                </p>
+              ) : (
+                <div className="mt-4 max-h-[50vh] space-y-3 overflow-y-auto pr-1">
+                  {selected.map((line) => (
+                    <div key={line.id} className="rounded-lg border border-border-default/60 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-semibold text-text-primary">
+                          {line.dish.dishName}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelected((prev) => prev.filter((item) => item.id !== line.id))
                           }
+                          disabled={busy}
+                          aria-label="Bỏ món"
+                          className="shrink-0 text-text-tertiary hover:text-status-danger transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                      {line.configurable ? (
+                        <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-text-secondary">
+                          {line.options.length ? (
+                            <p className="min-w-0 break-words">
+                              {line.options.map((option) => option.name).join(" · ")}
+                            </p>
+                          ) : null}
+                          <Button
+                            type="button"
+                            variant="link"
+                            size="sm"
+                            className="h-auto p-0"
+                            disabled={busy}
+                            onClick={(event) =>
+                              void chooseDish(line.dish, event.currentTarget, line)
+                            }
+                          >
+                            Sửa tùy chọn
+                          </Button>
+                        </div>
+                      ) : null}
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                        <QuantityStepper
+                          value={line.quantity}
+                          onChange={(quantity) => updateLine(line.id, { quantity })}
+                          inputLabel={`Số lượng ${line.dish.dishName}`}
+                          max={MAX_LINE_QUANTITY}
+                          disabled={busy}
+                          variant="simple"
+                          className="min-h-11 [&>button]:size-11"
                         />
-                        Đóng gói mang về
-                      </label>
-                    )}
-                  </div>
-                ))}
+                        <span className="text-sm font-bold text-text-primary">
+                          {line.dish.soldByWeight
+                            ? `${formatVnd(getUnitPrice(line.dish, line.options))}/kg · Chờ cân`
+                            : formatVnd(getUnitPrice(line.dish, line.options) * line.quantity)}
+                        </span>
+                      </div>
+                      <input
+                        value={line.note}
+                        onChange={(e) => updateLine(line.id, { note: e.target.value })}
+                        disabled={sending}
+                        placeholder="Ghi chú (vd: ít cay)..."
+                        className="mt-2 w-full rounded-md border border-border-default bg-surface-page px-2.5 py-1.5 text-xs text-text-primary placeholder:text-text-tertiary outline-none focus:border-brand-primary"
+                      />
+                      {showPackingOption && (
+                        <label className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-text-secondary">
+                          <input
+                            type="checkbox"
+                            className="size-4 accent-brand-primary"
+                            checked={Boolean(line.isTakeAway)}
+                            disabled={busy}
+                            onChange={(event) =>
+                              updateLine(line.id, { isTakeAway: event.target.checked })
+                            }
+                          />
+                          Đóng gói mang về
+                        </label>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Ẩn ở <md: tổng tiền + nút xác nhận đã nằm ở thanh thao tác cố định */}
+              <div className="mt-5 hidden items-center justify-between border-t border-border-default/60 pt-4 md:flex">
+                <span className="text-sm font-bold text-text-secondary">
+                  {hasWeightedDish ? "Món mới · chưa gồm món cân" : "Món mới"}
+                </span>
+                <span className="text-xl font-bold text-text-primary">
+                  {formatVnd(totalAmount)}
+                </span>
               </div>
-            )}
 
-            {/* Ẩn ở <md: tổng tiền + nút xác nhận đã nằm ở thanh thao tác cố định */}
-            <div className="mt-5 hidden items-center justify-between border-t border-border-default/60 pt-4 md:flex">
-              <span className="text-sm font-bold text-text-secondary">
-                {hasWeightedDish ? "Tạm tính · chưa gồm món cân" : "Tổng cộng"}
-              </span>
-              <span className="text-xl font-bold text-text-primary">{formatVnd(totalAmount)}</span>
+              {typeof bill.data?.grandTotal === "number" && (
+                <div className="mt-2 flex items-center justify-between gap-2 text-sm">
+                  <span>Tạm tính cả {takeaway ? "đơn" : "bàn"} (dự kiến)</span>
+                  <strong className="text-brand-primary">
+                    {formatVnd(bill.data.grandTotal + totalAmount)}
+                  </strong>
+                </div>
+              )}
+              <Button
+                className="mt-4 hidden h-12 w-full text-base font-bold md:inline-flex"
+                disabled={!canEditTable || !selected.length || busy}
+                onClick={handleConfirm}
+              >
+                {submitLabel}
+              </Button>
+              {tableSessionId &&
+                checkoutPaths &&
+                (session?.status === "SERVING" || session?.status === "WAITING_FOR_PAY") && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-2 hidden min-h-11 md:inline-flex"
+                    disabled={sending}
+                    onClick={() =>
+                      navigate(generatePath(orderDetailPath, { orderId: String(tableSessionId) }))
+                    }
+                  >
+                    Về đơn để thanh toán
+                  </Button>
+                )}
+              {tableSessionId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-2 hidden min-h-11 md:inline-flex"
+                  onClick={askToLeave}
+                  disabled={sending}
+                >
+                  {takeaway ? "Xong, về đơn mang về" : "Xong, về sơ đồ bàn"}
+                </Button>
+              )}
             </div>
-
-            <Button
-              className="mt-4 hidden h-12 w-full text-base font-bold md:inline-flex"
-              disabled={!selected.length || busy}
-              onClick={handleConfirm}
-            >
-              {submitLabel}
-            </Button>
           </div>
-        </div>
+        }
       </div>
 
       {/* <md: giữ NGUYÊN tổng tiền cạnh nút xác nhận — bỏ tổng tiền thì nhân viên gửi
@@ -607,12 +756,61 @@ function AddDishForm({ orderId, takeaway }: { orderId?: string; takeaway: boolea
         </div>
         <Button
           className="h-11 shrink-0 px-5 font-bold"
-          disabled={!selected.length || busy}
+          disabled={!canEditTable || !selected.length || busy}
           onClick={handleConfirm}
         >
           {submitLabel}
         </Button>
       </StickyActionBar>
+      <Dialog
+        open={leaving || blocker.state === "blocked"}
+        onOpenChange={(open) => {
+          if (!open && !sending) {
+            setLeaving(false)
+            if (blocker.state === "blocked") blocker.reset()
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Còn món chưa gửi bếp</DialogTitle>
+            <DialogDescription>
+              Bạn muốn gửi các món đã chọn trước khi rời thực đơn?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={sending}
+              onClick={() => {
+                setLeaving(false)
+                if (blocker.state === "blocked") blocker.reset()
+              }}
+            >
+              Ở lại
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={sending}
+              onClick={() => {
+                setSelected([])
+                leaveAfterSave()
+              }}
+            >
+              Bỏ món mới
+            </Button>
+            <Button
+              type="button"
+              disabled={!canEditTable || busy}
+              onClick={() => void handleConfirm()}
+            >
+              {submitLabel}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {picker ? (
         <DishOptionPicker
           dish={picker.dish}

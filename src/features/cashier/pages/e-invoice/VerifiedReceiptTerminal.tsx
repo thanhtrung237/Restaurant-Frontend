@@ -1,9 +1,14 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { getInvoiceBySession, issueEInvoice } from "@/api/invoices.api"
 import { getOrderDetailsBySession } from "@/api/order-details.api"
+import { http, isApiStatus } from "@/lib/http"
 import { useStaffInbox } from "@/api/staff-notifications.api"
-import { receiptTerminalStartedAt } from "@/features/cashier/lib/receipt-terminal"
+import {
+  receiptAutoPrintEnabled,
+  receiptTerminalStartedAt,
+  subscribeToReceiptSettings,
+} from "@/features/cashier/lib/receipt-terminal"
 import {
   formatInvoiceDateTime,
   formatInvoicePaidAt,
@@ -21,14 +26,38 @@ import { isFullyPaidByVerifiedTransfer } from "./verified-transfer"
 
 export default function VerifiedReceiptTerminal() {
   const { branchId, inbox } = useStaffInbox({ watchForPrint: true })
-  const [finished, setFinished] = useState<Set<number>>(() => new Set())
-  const notice = inbox.data?.findLast(
-    (entry) =>
-      entry.branchId === branchId &&
-      entry.type === "BANK_PAYMENT_VERIFIED" &&
-      Date.parse(entry.createdAt) >= receiptTerminalStartedAt &&
-      !finished.has(entry.id),
+  const autoPrint = useSyncExternalStore(
+    subscribeToReceiptSettings,
+    () => branchId != null && receiptAutoPrintEnabled(branchId),
   )
+  const routing = useQuery({
+    queryKey: ["bank-print-routing", branchId],
+    enabled: branchId != null,
+    retry: false,
+    refetchInterval: 10_000,
+    queryFn: async () => {
+      try {
+        const response = await http.get<{ bankManaged: boolean }>(
+          `/print-management/${branchId}/routing`,
+        )
+        return response.data?.bankManaged === true
+      } catch (failure) {
+        if (isApiStatus(failure, 404)) return false
+        throw failure
+      }
+    },
+  })
+  const [finished, setFinished] = useState<Set<number>>(() => new Set())
+  const notice =
+    autoPrint && routing.data !== undefined
+      ? inbox.data?.findLast(
+          (entry) =>
+            entry.branchId === branchId &&
+            entry.type === "BANK_PAYMENT_VERIFIED" &&
+            Date.parse(entry.createdAt) >= receiptTerminalStartedAt &&
+            !finished.has(entry.id),
+        )
+      : undefined
   const job = useQuery({
     queryKey: ["verified-receipt", branchId, notice?.id],
     enabled: notice != null,
@@ -63,6 +92,10 @@ export default function VerifiedReceiptTerminal() {
       finish()
       return
     }
+    if (routing.data) {
+      finish()
+      return
+    }
     const frame = frameRef.current
     if (!printDocument || !frame) return
     const { invoice } = job.data
@@ -85,7 +118,7 @@ export default function VerifiedReceiptTerminal() {
     return () => {
       active = false
     }
-  }, [noticeId, job.data, job.isError, job.isSuccess, printDocument])
+  }, [noticeId, job.data, job.isError, job.isSuccess, printDocument, routing.data])
 
   const receipt = job.data
   const paidAt = receipt && formatInvoicePaidAt(receipt.invoice)

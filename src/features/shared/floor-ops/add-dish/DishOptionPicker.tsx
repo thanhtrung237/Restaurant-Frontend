@@ -25,6 +25,7 @@ export function DishOptionPicker({
   groups,
   initialOptions,
   editing,
+  saving = false,
   onSave,
   onClose,
   onRestoreFocus,
@@ -33,6 +34,7 @@ export function DishOptionPicker({
   groups: DishOptionGroup[]
   initialOptions: OptionItem[]
   editing: boolean
+  saving?: boolean
   onSave: (options: OptionItem[]) => void
   onClose: () => void
   onRestoreFocus: () => void
@@ -77,7 +79,7 @@ export function DishOptionPicker({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose()
+        if (!open && !saving) onClose()
       }}
     >
       <DialogContent
@@ -141,7 +143,9 @@ export function DishOptionPicker({
                         <input
                           type="checkbox"
                           checked={checked}
-                          disabled={!checked && !single && chosen.length >= group.maxSelect}
+                          disabled={
+                            saving || (!checked && !single && chosen.length >= group.maxSelect)
+                          }
                           onChange={() => toggle(item, items, single)}
                           className="size-4 shrink-0 accent-brand-primary"
                         />
@@ -168,10 +172,10 @@ export function DishOptionPicker({
           </span>
           <Button
             type="button"
-            disabled={loading || failed || !allValid}
+            disabled={saving || loading || failed || !allValid}
             onClick={() => onSave(selected)}
           >
-            {editing ? "Lưu tùy chọn" : "Thêm vào bàn"}
+            {saving ? "Đang thêm…" : editing ? "Lưu tùy chọn" : "Thêm vào bàn"}
           </Button>
         </DialogFooter>
       </DialogContent>

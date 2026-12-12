@@ -129,8 +129,15 @@ test("opens, issues and prints an invoice after bank verification", async ({ pag
   })
   await mockSessionRefresh(page)
   await page.goto("/cashier/checkout/12")
+  const checkoutHeader = page.getByRole("heading", { name: /Chốt bàn/ })
+  const backButton = page.getByRole("button", { name: "Quay lại", exact: true })
+  await expect(backButton).toHaveCSS("font-size", "16px")
+  const cashHeader = await checkoutHeader.boundingBox()
   await page.getByRole("button", { name: "In tạm tính có QR" }).click()
   await expect(page).toHaveURL(/\/qr-transfer$/)
+  await expect(backButton).toBeVisible()
+  const qrHeader = await checkoutHeader.boundingBox()
+  expect(qrHeader?.y).toBe(cashHeader?.y)
   await expect(page.getByRole("button", { name: "Chuyển khoản QR" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -235,6 +242,34 @@ test("opens, issues and prints an invoice after bank verification", async ({ pag
   await page.reload()
   await expect(page.getByRole("button", { name: "In hóa đơn" })).toBeEnabled()
   expect(await page.evaluate(() => sessionStorage.getItem("print-count"))).toBe("2")
+})
+
+test("saves the automatic printing preference for the selected branch", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "pho-viet-auth",
+      JSON.stringify({
+        version: 1,
+        state: { role: "RESTAURANT_ADMIN", branchId: 2, account: { id: 1, restaurantId: 1 } },
+      }),
+    )
+  })
+  await page.route("**/ws/**", (route) => route.abort())
+  await page.route("**/api/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    const data = path.endsWith("/branches/2") ? { id: 2, name: "Chi nhánh Quận 1" } : []
+    return route.fulfill({ json: { data } })
+  })
+  await mockSessionRefresh(page)
+  await page.goto("/restaurant-admin/settings?pos-print-terminal=1&pos-print-printer=POS-80C")
+  await page.getByRole("link", { name: "Máy in" }).click()
+  await expect(page.getByRole("heading", { name: "POS-80C" })).toBeVisible()
+  const autoPrint = page.getByRole("switch", { name: "Tự in hóa đơn khi SePay xác nhận" })
+  await expect(autoPrint).toBeChecked()
+  await autoPrint.click()
+  await expect(autoPrint).not.toBeChecked()
+  await page.reload()
+  await expect(autoPrint).not.toBeChecked()
 })
 
 test("the printer terminal processes a verified notification away from checkout", async ({

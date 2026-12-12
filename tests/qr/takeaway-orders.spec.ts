@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test"
 import { mockSessionRefresh } from "./staff-session"
 import type { TakeawayOrder } from "../../src/api/takeaway-orders.api"
 
-test("creates a counter order, adds items to the same order, and tracks payment and handoff", async ({
+test("creates a counter order, adds items from the desktop detail pane, and tracks payment and handoff", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -102,16 +102,17 @@ test("creates a counter order, adds items to the same order, and tracks payment 
   await mockSessionRefresh(page)
   await page.goto("/cashier/table-map")
   const serviceMode = page.getByRole("navigation", { name: "Hình thức phục vụ" })
-  await expect(serviceMode.getByRole("link", { name: "Tại bàn" })).toHaveAttribute(
+  await expect(serviceMode.getByRole("link", { name: /^Tại bàn/ })).toHaveAttribute(
     "aria-current",
     "page",
   )
+  await serviceMode.getByRole("link", { name: /^Mang về/ }).click()
   await page.getByRole("link", { name: "+ Đơn mang về", exact: true }).click()
   await page.getByRole("button", { name: /Cơm sườn/ }).click()
   await page.getByRole("textbox", { name: "Số lượng Cơm sườn" }).fill("3")
   await page.getByRole("textbox", { name: /Tên khách/ }).fill("An")
   await page.getByRole("button", { name: "Gửi bếp" }).click()
-  await expect(page).toHaveURL(/\/table-map\?mode=takeaway$/)
+  await expect(page).toHaveURL(/\/table-map\?mode=takeaway(?:&order=61)?$/)
   await expect(serviceMode.getByRole("link", { name: /Mang về 1/ })).toHaveAttribute(
     "aria-current",
     "page",
@@ -124,36 +125,40 @@ test("creates a counter order, adds items to the same order, and tracks payment 
   await card.getByRole("button", { name: "Thanh toán" }).click()
   await expect(page).toHaveURL(/\/checkout\/61$/)
   await page.goBack()
-  await expect(page).toHaveURL(/\/table-map\?mode=takeaway$/)
+  await expect(page).toHaveURL(/\/table-map\?mode=takeaway(?:&order=61)?$/)
   expect(order).toMatchObject({ sessionStatus: "WAITING_FOR_PAY" })
-  await card.getByRole("link", { name: "Thêm món" }).click()
-  const addItemsUrl = page.url()
+  await page.setViewportSize({ width: 1440, height: 850 })
+  const detailPane = page.getByRole("complementary", { name: "Chi tiết đơn mang về" })
+  await page.getByRole("button", { name: /Mang về #61/ }).click()
+  await expect(detailPane.getByRole("heading", { name: "Mang về #61" })).toBeVisible()
+  await detailPane.getByRole("button", { name: "Thêm món" }).click()
+  await expect(page).toHaveURL(/\/table-map\?mode=takeaway(?:&order=61)?$/)
   await expect(page.getByRole("heading", { name: "Thêm món · Mang về #61" })).toBeVisible()
   await expect(page.getByRole("textbox", { name: /Tên khách/ })).toHaveCount(0)
   await page.getByRole("button", { name: /Cơm sườn/ }).click()
   await page.getByRole("textbox", { name: "Số lượng Cơm sườn" }).fill("2")
   await page.getByRole("button", { name: "Gửi thêm món" }).click()
-  await expect(card.getByText("An · 5 phần")).toBeVisible()
+  await expect(detailPane.getByText("An · 5 phần")).toBeVisible()
   expect(created).toEqual([{ customerName: "An", items: [{ dishId: 6, quantity: 3 }] }])
   expect(appended).toEqual([
     { tableSessionId: 61, orderedById: 1, items: [{ dishId: 6, quantity: 2 }] },
   ])
-  await expect(card.getByRole("button", { name: "Đã giao khách" })).toHaveCount(0)
-  await card.getByRole("button", { name: "Thanh toán" }).click()
+  await expect(detailPane.getByRole("button", { name: "Đã giao khách" })).toHaveCount(0)
+  await detailPane.getByRole("button", { name: "Thanh toán" }).click()
   await expect(page).toHaveURL(/\/checkout\/61$/)
   if (!order) throw new Error("Đơn mang về chưa được tạo.")
   Object.assign(order, { invoiceId: 41 })
-  await page.goto(addItemsUrl)
+  await page.goto("/cashier/table-map/takeaway/61")
   await expect(
     page.getByRole("alert").getByText("Đơn mang về đã lập hóa đơn hoặc không còn mở để thêm món."),
   ).toBeVisible()
   await expect(page.getByRole("button", { name: "Gửi thêm món" })).toHaveCount(0)
   await page.getByRole("button", { name: "Về đơn mang về" }).click()
-  await expect(card.getByRole("link", { name: "Thêm món" })).toHaveCount(0)
+  await expect(detailPane.getByRole("button", { name: "Thêm món" })).toHaveCount(0)
   Object.assign(order, { paid: true, kitchenStatus: "READY", sessionStatus: "CLOSED" })
-  await expect(card.getByText("Sẵn sàng giao")).toBeVisible()
-  await expect(card.getByText("Đã thanh toán")).toBeVisible()
-  await card.getByRole("button", { name: "Đã giao khách" }).click()
+  await expect(detailPane.getByText("Sẵn sàng giao")).toBeVisible()
+  await expect(detailPane.getByText("Đã thanh toán")).toBeVisible()
+  await detailPane.getByRole("button", { name: "Đã giao khách" }).click()
   await expect(page.getByText("Chưa có đơn mang về đang xử lý.")).toBeVisible()
 })
 
@@ -231,11 +236,14 @@ test("refreshes takeaway orders after a branch session update without waiting fo
 
   await mockSessionRefresh(page)
   await page.goto("/cashier/table-map?mode=takeaway")
-  await expect(page.getByText("Chưa thanh toán")).toBeVisible()
+  const detailPane = page.getByRole("complementary", { name: "Chi tiết đơn mang về" })
+  await expect(detailPane.getByText("Chưa thanh toán")).toBeVisible()
   await expect.poll(() => Boolean(pushUpdate)).toBe(true)
   Object.assign(order!, { paid: true })
   pushUpdate!()
-  await expect(page.getByText("Đã thanh toán", { exact: true })).toBeVisible({ timeout: 2000 })
+  await expect(detailPane.getByText("Đã thanh toán", { exact: true })).toBeVisible({
+    timeout: 2000,
+  })
 
   Object.assign(order!, { kitchenStatus: "READY" })
   pushUpdate!()

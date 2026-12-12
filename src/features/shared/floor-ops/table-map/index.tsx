@@ -1,18 +1,18 @@
+import { formatDuration } from "@/lib/format-duration"
+import { displayTableName, splitLayoutClass } from "../components/presentation"
 import { useBranchOperationalPermissions } from "@/api/operational-permissions.api"
 import { getStaffPaymentPaths } from "@/app/router/paths/staff-payment.paths"
 import * as React from "react"
-import { Link, useLocation, useNavigate, useSearchParams, generatePath } from "react-router-dom"
+import { useLocation, useNavigate, useSearchParams, generatePath } from "react-router-dom"
 import { useTakeawayOrders } from "@/api/takeaway-orders.api"
 import { ServiceModeLinks, TakeawayOrders } from "../TakeawayOrders"
-import { takeawayCreatePath } from "@/app/router/paths/takeaway.paths"
 import { StaffCallNotice } from "@/features/shared/floor-ops/StaffCallNotice"
-import { Bell, CalendarCheck, Plus, ArrowRightLeft, CircleAlert, ShoppingBag } from "lucide-react"
-import { Chip } from "@/components/common/Chip"
+import { CalendarCheck, Plus, ArrowRightLeft, CircleAlert, ClipboardList } from "lucide-react"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { NotificationBell } from "@/components/layout/NotificationBell"
 import { TableCard, type TableDisplayStatus } from "@/components/common/TableCard"
 import { SearchInput } from "@/components/common/SearchInput"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import {
   Select,
   SelectContent,
@@ -32,8 +32,8 @@ import {
 import { OpenTableModal } from "../OpenTableModal"
 import { ReservationModal } from "../ReservationModal"
 import { ReservationListPanel } from "../ReservationListPanel"
-import { cn } from "@/lib/utils"
 import { formatCurrency } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import {
   useTablesByBranch,
   useOpenSessionsByBranch,
@@ -42,6 +42,11 @@ import {
 } from "@/features/shared/floor-ops/api"
 import type { DiningTable, TableSession } from "@/types/models"
 import { TABLE_DISPLAY_STATUS_LABEL } from "@/types/enums"
+import { useFloorWorkspace } from "../use-floor-workspace"
+import { useCashierWaiter } from "@/hooks/use-cashier-waiter"
+
+const OrderDetailPage = React.lazy(() => import("../order-detail"))
+const AddDishPage = React.lazy(() => import("../add-dish"))
 
 /**
  * Kết hợp DiningTable + TableSession để tạo TableItem với displayStatus.
@@ -61,7 +66,6 @@ interface TableItem extends DiningTable {
   elapsedMinutes?: number
   timeText?: string
   guestCount?: number
-  hasAlert?: boolean
 }
 
 const EMPTY_TABLES: DiningTable[] = []
@@ -191,10 +195,14 @@ function mergeTableData(tables: DiningTable[], sessions: TableSession[]): TableI
 function FloorTableCard({
   table,
   disabled,
+  selected,
+  dimmed,
   onClick,
 }: {
   table: TableItem
   disabled: boolean
+  selected?: boolean
+  dimmed: boolean
   onClick: () => void
 }) {
   const session = table.session
@@ -211,20 +219,31 @@ function FloorTableCard({
 
   return (
     <TableCard
-      table={table}
+      table={{ ...table, name: displayTableName(table.name) }}
       displayStatus={table.displayStatus}
       customStatusLabel={table.customStatusLabel}
-      subLabel={table.displayStatus === "AVAILABLE" && disabled ? undefined : table.subLabel}
-      elapsedMinutes={table.elapsedMinutes}
+      subLabel={
+        table.displayStatus === "AVAILABLE" && disabled
+          ? undefined
+          : (table.subLabel ??
+            (table.elapsedMinutes !== undefined
+              ? [
+                  table.guestCount != null ? `${table.guestCount} khách` : null,
+                  formatDuration(table.elapsedMinutes),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : undefined))
+      }
       timeText={table.timeText}
       guestCount={table.guestCount}
       subtotal={subtotal}
-      topRightIcon={
-        table.hasAlert ? (
-          <Bell aria-hidden="true" className="size-3.5 text-brand-primary" />
-        ) : undefined
-      }
       compactOnMobile
+      selected={selected}
+      className={cn(
+        "motion-safe:transition-[color,background-color,border-color,opacity] motion-safe:duration-150",
+        dimmed && "opacity-70 hover:opacity-100 focus-visible:opacity-100",
+      )}
       disabled={disabled}
       onClick={onClick}
     />
@@ -239,50 +258,14 @@ const ORDER_DETAIL_PATH_BY_ROLE: Partial<Record<string, string>> = {
   [APP_ROLE.RESTAURANT_ADMIN]: RESTAURANT_ADMIN_PATHS.ORDER_DETAIL,
 }
 
-/**
- * Bộ lọc nhanh dạng chip cho TABLET và MOBILE (Figma "Sơ đồ bàn · Tablet (834)" và
- * "Sơ đồ bàn · Mobile (375)").
- *
- * Desktop dùng hàng chú giải có chấm màu (STATUS_LEGENDS bên dưới) vì còn chỗ hiển thị
- * đủ 6 trạng thái; màn hẹp chỉ giữ 4 lựa chọn hay dùng nhất.
- *
- * `shortLabel` dành cho mobile 375px — Figma rút gọn "Đang phục vụ" thành "Phục vụ" và
- * "Chờ thanh toán" thành "Chờ TT" để 4 chip nằm vừa một hàng.
- */
-const QUICK_FILTERS: Array<{
-  status: TableDisplayStatus | "ALL"
-  label: string
-  shortLabel: string
-}> = [
-  { status: "ALL", label: "Tất cả", shortLabel: "Tất cả" },
-  { status: "AVAILABLE", label: "Trống", shortLabel: "Trống" },
-  { status: "OCCUPIED", label: "Đang phục vụ", shortLabel: "Phục vụ" },
-  { status: "AWAITING_PAYMENT", label: "Chờ thanh toán", shortLabel: "Chờ TT" },
-]
-
-/**
- * Danh mục chú giải trạng thái (Status Legend) hiển thị ở đầu sơ đồ bàn
- */
-const STATUS_LEGENDS: Array<{
-  status: TableDisplayStatus
-  label: string
-  dotClass: string
-}> = [
-  { status: "AVAILABLE", label: TABLE_DISPLAY_STATUS_LABEL.AVAILABLE, dotClass: "bg-[#9CA3AF]" },
-  {
-    status: "WAITING_OPEN",
-    label: TABLE_DISPLAY_STATUS_LABEL.WAITING_OPEN,
-    dotClass: "bg-[#2E90FA]",
-  },
-  { status: "OCCUPIED", label: TABLE_DISPLAY_STATUS_LABEL.OCCUPIED, dotClass: "bg-[#F0522B]" },
-  {
-    status: "AWAITING_PAYMENT",
-    label: TABLE_DISPLAY_STATUS_LABEL.AWAITING_PAYMENT,
-    dotClass: "bg-[#F59E0B]",
-  },
-  { status: "RESERVED", label: "Đặt trước", dotClass: "bg-[#7F56D9]" },
-  { status: "MERGED", label: "Đã gộp", dotClass: "bg-[#667085]" },
-]
+const tableStatusLegend = [
+  { status: "AVAILABLE", dot: "bg-[#9CA3AF]" },
+  { status: "WAITING_OPEN", dot: "bg-[#2E90FA]" },
+  { status: "OCCUPIED", dot: "bg-[#F0522B]" },
+  { status: "AWAITING_PAYMENT", dot: "bg-[#F59E0B]" },
+  { status: "RESERVED", dot: "bg-[#7F56D9]" },
+  { status: "MERGED", dot: "bg-[#64748B]" },
+] as const
 
 /**
  * Sơ đồ bàn (Desktop / Sơ đồ bàn) — Tỉ lệ chuẩn 1440x1024
@@ -309,6 +292,17 @@ function BranchTableMap({ branchId }: { branchId?: number }) {
   const targetTableId = Number(params.get("table"))
   const staffCallId = Number(params.get("staffCall"))
   const role = useAuthStore((s) => s.role)
+  const splitView = useFloorWorkspace()
+  const { allowed: canAlsoServe } = useCashierWaiter()
+  const [editingSessionId, setEditingSessionId] = React.useState<number>()
+  const selectedTableId = Number(params.get("selectedTable"))
+  function setSelectedTableId(id?: number) {
+    setEditingSessionId(undefined)
+    const next = new URLSearchParams(params)
+    if (id) next.set("selectedTable", String(id))
+    else next.delete("selectedTable")
+    setParams(next, { replace: true })
+  }
 
   // State cho modal và filter
   const [isModalOpen, setIsModalOpen] = React.useState(false)
@@ -316,7 +310,9 @@ function BranchTableMap({ branchId }: { branchId?: number }) {
   const [isReservationModalOpen, setIsReservationModalOpen] = React.useState(false)
   const [isReservationPanelOpen, setIsReservationPanelOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
-  const [selectedFilter, setSelectedFilter] = React.useState<TableDisplayStatus | "ALL">("ALL")
+  const [selectedFilter, setSelectedFilter] = React.useState<
+    (typeof tableStatusLegend)[number]["status"] | "ALL"
+  >("ALL")
   const [areaFilter, setAreaFilter] = React.useState("all")
   const [minimumSeats, setMinimumSeats] = React.useState(0)
 
@@ -437,6 +433,15 @@ function BranchTableMap({ branchId }: { branchId?: number }) {
 
   function handleTableClick(table: TableItem, areaLabel: string) {
     if (!canUseTables) return
+    if (
+      splitView &&
+      table.session?.id &&
+      ORDER_DETAIL_PATH_BY_ROLE[role ?? ""] &&
+      (table.displayStatus === "OCCUPIED" || table.displayStatus === "AWAITING_PAYMENT")
+    ) {
+      setSelectedTableId(table.id)
+      return
+    }
     const checkoutPath = getStaffPaymentPaths(role)?.CHECKOUT
     if (table.displayStatus === "AWAITING_PAYMENT" && table.session?.id && checkoutPath) {
       navigate(generatePath(checkoutPath, { tableSessionId: String(table.session.id) }))
@@ -470,8 +475,39 @@ function BranchTableMap({ branchId }: { branchId?: number }) {
     setSelectedTableForOpen(null)
   }
 
+  const selectedTable = canUseTables
+    ? tables.find((table) => table.id === selectedTableId)
+    : undefined
+  const selectedSession = selectedTable?.session
+  const hasSelectedOrder =
+    splitView &&
+    (selectedSession?.status === "SERVING" || selectedSession?.status === "WAITING_FOR_PAY")
+  const checkoutPath = getStaffPaymentPaths(role)?.CHECKOUT
+  const checkoutSelected =
+    selectedSession?.status === "WAITING_FOR_PAY" && checkoutPath
+      ? () => navigate(generatePath(checkoutPath, { tableSessionId: String(selectedSession.id) }))
+      : undefined
+
+  const clearSelection = () => setSelectedTableId(undefined)
+
+  if (editingSessionId !== undefined) {
+    return (
+      <React.Suspense
+        fallback={
+          <p role="status" className="p-6">
+            Đang tải thực đơn…
+          </p>
+        }
+      >
+        <AddDishPage
+          workspace={{ orderId: editingSessionId, onBack: () => setEditingSessionId(undefined) }}
+        />
+      </React.Suspense>
+    )
+  }
+
   return (
-    <div className="@container/table-map flex min-h-screen flex-1 flex-col bg-surface-page">
+    <div className="@container/table-map flex min-h-screen flex-1 flex-col bg-surface-page lg:h-dvh lg:min-h-0 lg:flex-none">
       {/* ============================================================
           1. HEADER BAR: TIÊU ĐỀ + THỐNG KÊ + ACTIONS
           Theo Figma "Desktop / Sơ đồ bàn": vùng tiêu đề là thanh nền TRẮNG
@@ -483,7 +519,12 @@ function BranchTableMap({ branchId }: { branchId?: number }) {
         actionsClassName="min-w-0 lg:shrink-0"
         subtitle={
           headerStatus ??
-          `${totalCount} bàn · ${occupiedCount} đang phục vụ · ${awaitingPaymentCount} chờ thanh toán`
+          [
+            branch?.name,
+            `${totalCount} bàn · ${occupiedCount} đang phục vụ · ${awaitingPaymentCount} chờ thanh toán`,
+          ]
+            .filter(Boolean)
+            .join(" · ")
         }
         mobileSubtitle={headerSubtitle}
         actions={
@@ -503,20 +544,6 @@ function BranchTableMap({ branchId }: { branchId?: number }) {
 
             {/* Chuông thông báo real-time qua WebSocket (FR-SRV-03, FR-CUS-10, FR-CUS-07) */}
             <NotificationBell variant="header" className="shrink-0" />
-            {branchId && (
-              <Link
-                to={takeawayCreatePath(pathname)}
-                title="Đơn mang về"
-                className={cn(
-                  buttonVariants({ variant: "outline" }),
-                  "h-10 px-2.5 @min-[63rem]/table-map:px-3.5",
-                )}
-              >
-                <ShoppingBag aria-hidden="true" className="@min-[63rem]/table-map:hidden" />
-                <span className="sr-only @min-[63rem]/table-map:not-sr-only">+ Đơn mang về</span>
-              </Link>
-            )}
-
             {/* Nút Danh sách đặt — số đếm lấy từ phiên ĐẶT TRƯỚC thật */}
             <Button
               type="button"
@@ -587,232 +614,257 @@ function BranchTableMap({ branchId }: { branchId?: number }) {
         }
       />
 
-      {branchId && <ServiceModeLinks path={pathname} mode="table" count={takeawayOrders?.length} />}
-      {staffCallId > 0 && <StaffCallNotice notificationId={staffCallId} />}
-      {targetTableId > 0 && (
-        <div className="px-4 pt-4 sm:px-8">
-          <Button type="button" variant="outline" onClick={resetFilters}>
-            Hiện tất cả bàn
-          </Button>
-        </div>
-      )}
-      {isBranchInactive ? (
-        <div
-          role="status"
-          className="mx-6 mt-6 rounded-xl border border-status-warning/40 bg-status-warning/10 px-4 py-3 text-sm text-text-primary sm:mx-8"
-        >
-          <strong>Chi nhánh đang ngừng hoạt động.</strong> Không thể mở bàn hoặc đặt bàn mới; dữ
-          liệu lịch sử vẫn xem được.
-        </div>
-      ) : null}
-
-      <div className="flex items-center gap-2 px-4 pt-4 sm:px-8 lg:hidden">
-        <div className="min-w-0 flex-1">
-          <SearchInput
-            aria-label="Tìm bàn"
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            onClear={() => setSearchQuery("")}
-            placeholder="Tìm bàn, khu vực…"
-            className="h-11 text-base"
-          />
-        </div>
-        <Button
-          type="button"
-          size="icon"
-          variant="outline"
-          aria-label={`Danh sách đặt bàn${canUseTables && reservedCount > 0 ? ` (${reservedCount} lịch)` : ""}`}
-          onClick={() => setIsReservationPanelOpen(true)}
-          disabled={!canUseTables}
-          className="relative border-border-default bg-surface-card text-text-primary md:hidden"
-        >
-          <CalendarCheck aria-hidden="true" />
-          {canUseTables && reservedCount > 0 ? (
-            <span
-              aria-hidden="true"
-              className="absolute -right-1 -top-1 min-w-5 rounded-full bg-status-info-subtle px-1 text-[11px] leading-5 text-sky-900"
-            >
-              {reservedCount}
-            </span>
-          ) : null}
-        </Button>
-      </div>
-
-      {/* Chú giải có chấm màu — chỉ desktop, màn hẹp dùng chip lọc bên dưới */}
-      <div
-        role="group"
-        aria-label="Lọc trạng thái bàn"
-        className="hidden flex-wrap items-center gap-6 px-6 pt-6 sm:px-8 lg:flex"
-      >
-        {STATUS_LEGENDS.map((legend) => {
-          const isSelected = selectedFilter === legend.status
-          return (
-            <button
-              key={legend.status}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={() =>
-                setSelectedFilter(selectedFilter === legend.status ? "ALL" : legend.status)
-              }
-              className={cn(
-                "group flex items-center gap-2 text-sm font-medium transition-colors cursor-pointer py-1",
-                isSelected
-                  ? "text-text-primary font-semibold"
-                  : "text-text-secondary hover:text-text-primary",
-              )}
-            >
-              <span
-                className={cn(
-                  "size-2.5 rounded-full transition-transform group-hover:scale-125",
-                  legend.dotClass,
-                  isSelected && "ring-2 ring-brand-primary/40 scale-110",
-                )}
-              />
-              <span>{legend.label}</span>
-            </button>
-          )
-        })}
-      </div>
-
-      {/* Chip lọc nhanh — tablet & mobile */}
-      <div
-        role="group"
-        aria-label="Lọc trạng thái bàn"
-        className="flex items-center gap-2 overflow-x-auto px-4 pt-2 pb-1 max-md:flex-wrap max-md:overflow-visible [-ms-overflow-style:none] [scrollbar-width:none] sm:px-8 lg:hidden [&::-webkit-scrollbar]:hidden"
-      >
-        {QUICK_FILTERS.map((filter) => (
-          <Chip
-            key={filter.status}
-            aria-label={filter.label}
-            selected={selectedFilter === filter.status}
-            onClick={() => setSelectedFilter(filter.status)}
-            className="h-11 shrink-0 cursor-pointer"
-          >
-            <span className="sm:hidden">{filter.shortLabel}</span>
-            <span className="hidden sm:inline">{filter.label}</span>
-          </Chip>
-        ))}
-      </div>
-
-      <div className="space-y-5 px-4 pb-6 pt-4 sm:px-8 sm:pb-8 lg:space-y-7 lg:pt-6">
-        {hasSnapshot && totalCount > 0 ? (
-          <div
-            role="group"
-            aria-label="Lọc theo khu vực và sức chứa"
-            className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3"
-          >
-            {tableAreas.length > 1 ? (
-              <Select value={selectedArea} onValueChange={setAreaFilter}>
-                <SelectTrigger
-                  aria-label="Khu vực"
-                  className="w-full min-w-0 sm:w-48 [&>span]:truncate"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="max-w-[calc(100vw-2rem)]">
-                  <SelectItem value="all">Tất cả khu vực</SelectItem>
-                  {tableAreas.map((area) => (
-                    <SelectItem key={area.key} value={area.key} className="break-words">
-                      {area.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-            <Select
-              value={String(minimumSeats)}
-              onValueChange={(value) => setMinimumSeats(Number(value))}
-            >
-              <SelectTrigger
-                aria-label="Sức chứa tối thiểu"
-                className="w-full min-w-0 sm:w-44 [&>span]:truncate"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="0">Mọi sức chứa</SelectItem>
-                {seatOptions.map((seats) => (
-                  <SelectItem key={seats} value={String(seats)}>
-                    Từ {seats} chỗ
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {hasFilters && filteredAreas.length > 0 ? (
-              <Button
-                type="button"
-                variant="link"
-                onClick={resetFilters}
-                className="col-span-2 w-fit px-0 sm:px-3"
-              >
-                Đặt lại bộ lọc
+      <div className={splitLayoutClass}>
+        <div className="min-w-0 lg:overflow-y-auto">
+          {branchId && (
+            <ServiceModeLinks
+              path={pathname}
+              mode="table"
+              count={takeawayOrders?.length}
+              tableCount={totalCount}
+            />
+          )}
+          {staffCallId > 0 && <StaffCallNotice notificationId={staffCallId} />}
+          {targetTableId > 0 && (
+            <div className="px-4 pt-4 sm:px-8">
+              <Button type="button" variant="outline" onClick={resetFilters}>
+                Hiện tất cả bàn
               </Button>
-            ) : null}
-          </div>
-        ) : null}
-        {mapError ? (
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-amber-200 bg-amber-50 p-4 text-amber-950">
-            <div role="alert" className="flex min-w-0 items-start gap-2.5">
-              <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-              <div>
-                <p className="font-semibold">
-                  {hasSnapshot ? "Chưa cập nhật được sơ đồ bàn" : "Không tải được sơ đồ bàn"}
-                </p>
-                <p className="mt-1 text-sm">
-                  {hasSnapshot
-                    ? "Dữ liệu có thể đã cũ. Thử tải lại để tiếp tục thao tác trên bàn."
-                    : "Chưa lấy được dữ liệu bàn hoặc phiên phục vụ. Vui lòng thử lại."}
-                </p>
-              </div>
             </div>
-            <Button type="button" variant="outline" onClick={retryMap} disabled={retryingMap}>
-              {retryingMap ? "Đang tải lại…" : "Thử lại"}
+          )}
+          {isBranchInactive ? (
+            <div
+              role="status"
+              className="mx-6 mt-6 rounded-xl border border-status-warning/40 bg-status-warning/10 px-4 py-3 text-sm text-text-primary sm:mx-8"
+            >
+              <strong>Chi nhánh đang ngừng hoạt động.</strong> Không thể mở bàn hoặc đặt bàn mới; dữ
+              liệu lịch sử vẫn xem được.
+            </div>
+          ) : null}
+
+          <div className="flex items-center gap-2 px-4 pt-4 sm:px-8 lg:hidden">
+            <div className="min-w-0 flex-1">
+              <SearchInput
+                aria-label="Tìm bàn"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                onClear={() => setSearchQuery("")}
+                placeholder="Tìm bàn, khu vực…"
+                className="h-11 text-base"
+              />
+            </div>
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              aria-label={`Danh sách đặt bàn${canUseTables && reservedCount > 0 ? ` (${reservedCount} lịch)` : ""}`}
+              onClick={() => setIsReservationPanelOpen(true)}
+              disabled={!canUseTables}
+              className="relative border-border-default bg-surface-card text-text-primary md:hidden"
+            >
+              <CalendarCheck aria-hidden="true" />
+              {canUseTables && reservedCount > 0 ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -top-1 min-w-5 rounded-full bg-status-info-subtle px-1 text-[11px] leading-5 text-sky-900"
+                >
+                  {reservedCount}
+                </span>
+              ) : null}
             </Button>
           </div>
-        ) : !hasSnapshot ? (
-          <p
-            role="status"
-            className="rounded-card border border-border-default bg-surface-card p-6 text-center text-sm text-text-secondary"
-          >
-            {headerStatus}
-          </p>
-        ) : null}
 
-        {hasSnapshot && filteredAreas.length > 0 ? (
-          filteredAreas.map((area) => (
-            <section key={area.key} aria-label={area.label} className="space-y-2.5 lg:space-y-3.5">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="min-w-0 break-words text-base font-bold text-text-primary">
-                  {area.label}
-                </h2>
-                <span className="shrink-0 text-sm text-text-secondary">
-                  {area.tables.length} bàn
-                </span>
+          <div
+            role="group"
+            aria-label="Lọc trạng thái bàn"
+            className="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-4 sm:gap-x-6 sm:px-8"
+          >
+            {tableStatusLegend.map(({ status, dot }) => (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={selectedFilter === status}
+                onClick={() => setSelectedFilter(status === selectedFilter ? "ALL" : status)}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-1 text-sm font-medium text-text-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-blue-600 aria-pressed:font-bold aria-pressed:text-text-primary aria-pressed:underline aria-pressed:underline-offset-4"
+              >
+                <span aria-hidden="true" className={"size-2.5 shrink-0 rounded-full " + dot} />
+                {TABLE_DISPLAY_STATUS_LABEL[status]}
+              </button>
+            ))}
+          </div>
+          <div className="space-y-5 px-4 pb-6 pt-4 sm:px-8 sm:pb-8 lg:space-y-7 lg:pt-6">
+            {hasSnapshot && totalCount > 0 ? (
+              <div
+                role="group"
+                aria-label="Lọc theo khu vực và sức chứa"
+                className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3"
+              >
+                {tableAreas.length > 1 ? (
+                  <Select value={selectedArea} onValueChange={setAreaFilter}>
+                    <SelectTrigger
+                      aria-label="Khu vực"
+                      className="w-full min-w-0 sm:w-48 [&>span]:truncate"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="max-w-[calc(100vw-2rem)]">
+                      <SelectItem value="all">Tất cả khu vực</SelectItem>
+                      {tableAreas.map((area) => (
+                        <SelectItem key={area.key} value={area.key} className="break-words">
+                          {area.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
+                <Select
+                  value={String(minimumSeats)}
+                  onValueChange={(value) => setMinimumSeats(Number(value))}
+                >
+                  <SelectTrigger
+                    aria-label="Sức chứa tối thiểu"
+                    className="w-full min-w-0 sm:w-44 [&>span]:truncate"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="0">Mọi sức chứa</SelectItem>
+                    {seatOptions.map((seats) => (
+                      <SelectItem key={seats} value={String(seats)}>
+                        Từ {seats} chỗ
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {hasFilters && filteredAreas.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    onClick={resetFilters}
+                    className="col-span-2 w-fit px-0 sm:px-3"
+                  >
+                    Đặt lại bộ lọc
+                  </Button>
+                ) : null}
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 lg:gap-4">
-                {area.tables.map((table) => (
-                  <FloorTableCard
-                    key={table.id}
-                    table={table}
-                    disabled={!canUseTables}
-                    onClick={() => handleTableClick(table, area.label)}
-                  />
-                ))}
+            ) : null}
+            {mapError ? (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-amber-200 bg-amber-50 p-4 text-amber-950">
+                <div role="alert" className="flex min-w-0 items-start gap-2.5">
+                  <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+                  <div>
+                    <p className="font-semibold">
+                      {hasSnapshot ? "Chưa cập nhật được sơ đồ bàn" : "Không tải được sơ đồ bàn"}
+                    </p>
+                    <p className="mt-1 text-sm">
+                      {hasSnapshot
+                        ? "Dữ liệu có thể đã cũ. Thử tải lại để tiếp tục thao tác trên bàn."
+                        : "Chưa lấy được dữ liệu bàn hoặc phiên phục vụ. Vui lòng thử lại."}
+                    </p>
+                  </div>
+                </div>
+                <Button type="button" variant="outline" onClick={retryMap} disabled={retryingMap}>
+                  {retryingMap ? "Đang tải lại…" : "Thử lại"}
+                </Button>
               </div>
-            </section>
-          ))
-        ) : canUseTables ? (
-          <div className="rounded-card border border-border-default bg-surface-card p-6 text-center">
-            <p className="font-semibold text-text-primary">
-              {totalCount === 0 ? "Chi nhánh chưa có bàn" : "Không tìm thấy bàn nào phù hợp"}
-            </p>
-            {totalCount > 0 ? (
-              <Button type="button" variant="outline" onClick={resetFilters} className="mt-3">
-                Đặt lại bộ lọc
-              </Button>
+            ) : !hasSnapshot ? (
+              <p
+                role="status"
+                className="rounded-card border border-border-default bg-surface-card p-6 text-center text-sm text-text-secondary"
+              >
+                {headerStatus}
+              </p>
+            ) : null}
+
+            {hasSnapshot && filteredAreas.length > 0 ? (
+              filteredAreas.map((area) => (
+                <section
+                  key={area.key}
+                  aria-label={area.label}
+                  className="space-y-2.5 lg:space-y-3.5"
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h2 className="min-w-0 break-words text-base font-bold text-text-primary">
+                      {area.label}
+                    </h2>
+                    <span className="shrink-0 text-sm text-text-secondary">
+                      {area.tables.length} bàn
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:gap-5 @min-[68rem]/table-map:grid-cols-4">
+                    {area.tables.map((table) => (
+                      <FloorTableCard
+                        key={table.id}
+                        table={table}
+                        disabled={!canUseTables}
+                        dimmed={hasSelectedOrder && selectedTableId !== table.id}
+                        selected={
+                          splitView &&
+                          (table.displayStatus === "OCCUPIED" ||
+                            table.displayStatus === "AWAITING_PAYMENT")
+                            ? selectedTableId === table.id
+                            : undefined
+                        }
+                        onClick={() => handleTableClick(table, area.label)}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))
+            ) : canUseTables ? (
+              <div className="rounded-card border border-border-default bg-surface-card p-6 text-center">
+                <p className="font-semibold text-text-primary">
+                  {totalCount === 0 ? "Chi nhánh chưa có bàn" : "Không tìm thấy bàn nào phù hợp"}
+                </p>
+                {totalCount > 0 ? (
+                  <Button type="button" variant="outline" onClick={resetFilters} className="mt-3">
+                    Đặt lại bộ lọc
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
           </div>
-        ) : null}
+        </div>
+        {splitView && (
+          <aside
+            aria-label="Đơn món tại bàn"
+            className="flex min-h-0 min-w-0 flex-col border-l border-border-default bg-surface-card"
+          >
+            {selectedSession &&
+            (selectedSession.status === "SERVING" ||
+              selectedSession.status === "WAITING_FOR_PAY") ? (
+              <React.Suspense
+                fallback={
+                  <p role="status" className="p-4">
+                    Đang tải đơn món…
+                  </p>
+                }
+              >
+                <OrderDetailPage
+                  key={selectedSession.id}
+                  workspace={{
+                    sessionId: selectedSession.id,
+                    onClose: clearSelection,
+                    onAddItems:
+                      selectedSession.status === "SERVING" &&
+                      (role !== APP_ROLE.CASHIER || canAlsoServe)
+                        ? () => setEditingSessionId(selectedSession.id)
+                        : undefined,
+                    onCheckout: checkoutSelected,
+                  }}
+                />
+              </React.Suspense>
+            ) : (
+              <div className="grid flex-1 place-content-center justify-items-center gap-3 p-5 text-center">
+                <ClipboardList aria-hidden="true" className="size-9 text-text-tertiary" />
+                <h2 className="font-semibold">Đơn món tại bàn</h2>
+                <p className="text-sm text-text-secondary">
+                  Chọn bàn đang phục vụ để xem đơn và thêm món.
+                </p>
+              </div>
+            )}
+          </aside>
+        )}
       </div>
 
       {/* ============================================================
