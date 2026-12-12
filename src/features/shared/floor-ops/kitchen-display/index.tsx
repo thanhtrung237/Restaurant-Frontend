@@ -1083,7 +1083,12 @@ export default function KitchenDisplayPage() {
                   desktopColumns.includes(column) ? "md:block" : "md:hidden",
                 )}
               >
-                <div className="flex flex-wrap items-center gap-2 px-0.5">
+                <div
+                  className={cn(
+                    "flex flex-wrap items-center gap-2 px-0.5",
+                    splitColumns && "md:min-h-11",
+                  )}
+                >
                   <h2 className="flex items-center gap-2 text-sm font-bold text-text-primary">
                     <span aria-hidden="true" className={cn("size-2 rounded-full", dotColor)} />
                     {label}

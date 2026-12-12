@@ -2,20 +2,24 @@ using System.Drawing.Imaging;
 
 internal static class EscPosRaster
 {
-    public static byte[] Build(string content, int widthMm, bool cut, string? kind = null)
+    public static byte[] Build(string content, int widthMm, bool cut, string? kind = null,
+        PrintLayout? printLayout = null, Image? qr = null)
     {
         int width = widthMm == 58 ? 384 : 576;
         using var font = new Font("Arial", 22, GraphicsUnit.Pixel);
-        using var layout = kind != null && ReceiptLayout.AppliesTo(kind) ? new ReceiptLayout(content) : null;
+        using var layout = printLayout != null ? new ReceiptLayout(printLayout, qr)
+            : kind != null && ReceiptLayout.AppliesTo(kind) ? new ReceiptLayout(content) : null;
         int margin = layout != null ? (widthMm == 58 ? 24 : 40) : 12;
         int contentWidth = width - 2 * margin;
         using var measure = new Bitmap(1, 1);
+        measure.SetResolution(203, 203);
         using var graphics = Graphics.FromImage(measure);
         var contentHeight = layout?.Measure(graphics, contentWidth)
             ?? graphics.MeasureString(content, font, contentWidth).Height;
         int height = Math.Max(32, checked((int)Math.Ceiling(contentHeight) + 28));
         if (height > 12000) throw new IOException("Receipt exceeds the raster limit.");
         using var bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+        bitmap.SetResolution(203, 203);
         using (var canvas = Graphics.FromImage(bitmap))
         {
             canvas.Clear(Color.White);

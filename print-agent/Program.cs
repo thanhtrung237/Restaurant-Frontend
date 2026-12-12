@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Win32;
 
-const string version = "1.0.0";
+const string version = "1.0.1";
 if (args.Contains("--self-test"))
 {
     var testPath = Path.Combine(Path.GetTempPath(), "ttpos-print-" + Guid.NewGuid().ToString("N"));
@@ -13,6 +13,42 @@ if (args.Contains("--self-test"))
     const string receipt = "Chi nhánh Quận 1\nHÓA ĐƠN THANH TOÁN\nQ1-001\nBàn 5\n----------------\n"
         + "Cơm sườn nướng mật ong phần đặc biệt kèm trứng ốp la × 2   60.000 đ\n"
         + "----------------\nTỔNG CỘNG 60.000 đ\nĐã xác nhận chuyển khoản";
+    var paymentLayout = new PrintLayout(
+    [
+        new("center", ["Chi nhánh Quận 1"]),
+        new("title", ["Hóa đơn thanh toán"]),
+        new("price-header", ["Đơn giá", "SL", "Thành tiền"]),
+        new("name", ["Cơm sườn nướng mật ong phần đặc biệt kèm trứng ốp la"]),
+        new("note", ["Thêm phô mai (+15.000đ)"]),
+        new("prices", ["60.000đ / kg", "1,25 kg", "75.000đ"]),
+        new("amount", ["Phí dịch vụ", "3.750đ"]),
+        new("total", ["Tổng cộng", "78.750đ"])
+    ], null, 8);
+    var prebillLayout = paymentLayout with
+    {
+        Rows = paymentLayout.Rows
+            .Select(row => row.Style == "title" ? new PrintRow("title", ["Phiếu tạm tính"]) : row)
+            .Append(new PrintRow("center", ["Nội dung chuyển khoản PV123X"])).ToArray()
+    };
+    var kitchenLayout = new PrintLayout(
+    [
+        new("center", ["CHI NHÁNH QUẬN 1"]),
+        new("title", ["*** PHIẾU BẾP ***"]),
+        new("table", ["Bàn 5"]),
+        new("kitchen-header", ["TÊN MÓN", "SL"]),
+        new("kitchen-item", ["Cơm sườn nướng mật ong phần đặc biệt kèm trứng ốp la", "×10"]),
+        new("note", ["* Ghi chú: Ít cay"]),
+        new("footer", ["Tổng số phần: 10 phần"])
+    ], null, 7);
+    using var qrFixture = new Bitmap(300, 300);
+    var samples = new[] { ("CASH", paymentLayout, (Image?)null), ("PREBILL", prebillLayout, qrFixture),
+        ("KITCHEN", kitchenLayout, null) };
+    foreach (var (kind, layout, image) in samples)
+    {
+        foreach (int width in new[] { 58, 80 })
+            if (EscPosRaster.Build("", width, false, kind, layout, image).Length < 100)
+                throw new InvalidOperationException($"Print layout test failed for {kind} on {width} mm paper.");
+    }
     var job = new PrintJob(Guid.NewGuid().ToString(), "TEST", "WINDOWS", "Virtual", 9100, 80, 1, false, sample);
     var simulation = new PrinterTransport(true, testPath);
     var result = await simulation.Execute(job, CancellationToken.None);
@@ -138,5 +174,5 @@ static extern bool FreeConsole();
 
 record AgentSettings(Uri Api, string ProtectedToken, bool Simulated);
 record PrintJob(string Id, string Kind, string Transport, string Target, int Port, int WidthMm,
-    int Copies, bool CutPaper, string Content);
+    int Copies, bool CutPaper, string Content, PrintLayout? Layout = null);
 record PrintResult(string Status, string? Detail = null);

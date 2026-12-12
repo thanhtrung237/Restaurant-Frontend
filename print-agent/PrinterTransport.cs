@@ -7,6 +7,11 @@ using System.Text.Json;
 
 internal sealed class PrinterTransport(bool simulated, string directory)
 {
+    private static readonly HttpClient QrClient = new(new HttpClientHandler { AllowAutoRedirect = false })
+    {
+        Timeout = TimeSpan.FromSeconds(5)
+    };
+
     public async Task<object> Inventory(CancellationToken cancellation)
     {
         if (simulated)
@@ -73,15 +78,54 @@ internal sealed class PrinterTransport(bool simulated, string directory)
             await File.WriteAllTextAsync(Path.Combine(output, job.Id + ".txt"), job.Content, cancellation);
             return new("SIMULATED", "Saved to the virtual printer. No paper was printed.");
         }
+        using var qr = await LoadQr(job, cancellation);
+        if (job.Layout?.QrImageUrl is not null && qr == null)
+            return new("FAILED", "Không tải được mã VietQR. Thử in lại khi máy quầy có kết nối.");
         return job.Transport switch
         {
-            "WINDOWS" or "USB" => PrintWindows(job),
-            "LAN" => await PrintLan(job, cancellation),
+            "WINDOWS" or "USB" => PrintWindows(job, qr),
+            "LAN" => await PrintLan(job, qr, cancellation),
             _ => new("FAILED", "Unsupported printer transport.")
         };
     }
 
-    private static PrintResult PrintWindows(PrintJob job)
+    private static async Task<Image?> LoadQr(PrintJob job, CancellationToken cancellation)
+    {
+        if (job.Kind != "PREBILL"
+            || !Uri.TryCreate(job.Layout?.QrImageUrl, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps || uri.Host != "img.vietqr.io"
+            || !uri.IsDefaultPort || uri.UserInfo.Length != 0
+            || !uri.AbsolutePath.StartsWith("/image/", StringComparison.Ordinal))
+            return null;
+
+        try
+        {
+            using var response = await QrClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellation);
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentType?.MediaType != "image/png") return null;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            using var source = await response.Content.ReadAsStreamAsync(timeout.Token);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[8192];
+            while (await source.ReadAsync(chunk.AsMemory(), timeout.Token) is int count && count > 0)
+            {
+                if (buffer.Length + count > 512 * 1024) return null;
+                buffer.Write(chunk, 0, count);
+            }
+            buffer.Position = 0;
+            using var image = Image.FromStream(buffer);
+            if (image.Width > 1600 || image.Height > 1600) return null;
+            return new Bitmap(image);
+        }
+        catch (Exception failure) when (!cancellation.IsCancellationRequested
+            && failure is HttpRequestException or IOException or OperationCanceledException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static PrintResult PrintWindows(PrintJob job, Image? qr)
     {
         if (!PrinterSettings.InstalledPrinters.Cast<string>().Contains(job.Target, StringComparer.OrdinalIgnoreCase))
             return new("FAILED", "The configured printer is not registered in Windows.");
@@ -93,7 +137,8 @@ internal sealed class PrinterTransport(bool simulated, string directory)
         document.PrinterSettings.PrinterName = job.Target;
         if (!document.PrinterSettings.IsValid) return new("FAILED", "Windows printer or driver is unavailable.");
         if (job.Kind == "CHECK") return new("REACHABLE", "Windows accepted this printer queue.");
-        using var layout = ReceiptLayout.AppliesTo(job.Kind) ? new ReceiptLayout(job.Content) : null;
+        using var layout = job.Layout != null ? new ReceiptLayout(job.Layout, qr)
+            : ReceiptLayout.AppliesTo(job.Kind) ? new ReceiptLayout(job.Content) : null;
         using var font = new Font("Arial", 9);
         string remaining = job.Content;
         int copy = 1;
@@ -111,6 +156,14 @@ internal sealed class PrinterTransport(bool simulated, string directory)
                 if (printable.Width <= 0 || printable.Height <= 0)
                     throw new IOException("Receipt paper area is too small.");
                 printable.Offset(-page.PageSettings.HardMarginX, -page.PageSettings.HardMarginY);
+                if (job.Kind == "PREBILL" && rowIndex == 0)
+                {
+                    float height = layout.Measure(graphics, printable.Width);
+                    float scale = Math.Min(1, printable.Height / (height + 1));
+                    graphics.TranslateTransform(printable.X, printable.Y);
+                    graphics.ScaleTransform(scale, scale);
+                    printable = new RectangleF(0, 0, printable.Width, printable.Height / scale);
+                }
                 page.HasMorePages = layout.DrawPage(graphics, printable, ref rowIndex);
                 if (!page.HasMorePages && copy++ < job.Copies)
                 {
@@ -131,7 +184,7 @@ internal sealed class PrinterTransport(bool simulated, string directory)
         catch (Exception) { return new("UNKNOWN", "Windows could not confirm submission. Check the queue before reprinting."); }
     }
 
-    private static async Task<PrintResult> PrintLan(PrintJob job, CancellationToken cancellation)
+    private static async Task<PrintResult> PrintLan(PrintJob job, Image? qr, CancellationToken cancellation)
     {
         if (!TryPrivateAddress(job.Target, out var address) || job.Port is < 1 or > 65535)
             return new("FAILED", "Invalid private IPv4 printer endpoint.");
@@ -143,7 +196,7 @@ internal sealed class PrinterTransport(bool simulated, string directory)
         {
             await client.ConnectAsync(address, job.Port, timeout.Token);
             if (job.Kind == "CHECK") return new("REACHABLE", "TCP port reachable. Verify ESC/POS with a test print.");
-            var bytes = EscPosRaster.Build(job.Content, job.WidthMm, job.CutPaper, job.Kind);
+            var bytes = EscPosRaster.Build(job.Content, job.WidthMm, job.CutPaper, job.Kind, job.Layout, qr);
             using var stream = client.GetStream();
             writing = true;
             for (var copy = 0; copy < job.Copies; copy++)
