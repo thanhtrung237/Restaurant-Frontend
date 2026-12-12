@@ -10,6 +10,9 @@ if (args.Contains("--self-test"))
 {
     var testPath = Path.Combine(Path.GetTempPath(), "ttpos-print-" + Guid.NewGuid().ToString("N"));
     const string sample = "Phiếu thử\nCơm sườn × 2\nTổng cộng 60.000 đ";
+    const string receipt = "Chi nhánh Quận 1\nHÓA ĐƠN THANH TOÁN\nQ1-001\nBàn 5\n----------------\n"
+        + "Cơm sườn nướng mật ong phần đặc biệt kèm trứng ốp la × 2   60.000 đ\n"
+        + "----------------\nTỔNG CỘNG 60.000 đ\nĐã xác nhận chuyển khoản";
     var job = new PrintJob(Guid.NewGuid().ToString(), "TEST", "WINDOWS", "Virtual", 9100, 80, 1, false, sample);
     var simulation = new PrinterTransport(true, testPath);
     var result = await simulation.Execute(job, CancellationToken.None);
@@ -18,6 +21,8 @@ if (args.Contains("--self-test"))
         || PrinterTransport.TryPrivateAddress("8.8.8.8", out _)
         || !PrinterTransport.TryPrivateAddress("192.168.0.23", out _)
         || EscPosRaster.Build(sample, 80, false).Length < 100
+        || EscPosRaster.Build(receipt, 58, false, "BANK").Length < 100
+        || EscPosRaster.Build(receipt, 80, false, "BANK").Length < 100
         || Dpapi.Unprotect(Dpapi.Protect(sample)) != sample)
         throw new InvalidOperationException("Print Agent self-test failed.");
     File.Delete(output);

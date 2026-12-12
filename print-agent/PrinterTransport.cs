@@ -93,13 +93,32 @@ internal sealed class PrinterTransport(bool simulated, string directory)
         document.PrinterSettings.PrinterName = job.Target;
         if (!document.PrinterSettings.IsValid) return new("FAILED", "Windows printer or driver is unavailable.");
         if (job.Kind == "CHECK") return new("REACHABLE", "Windows accepted this printer queue.");
+        using var layout = ReceiptLayout.AppliesTo(job.Kind) ? new ReceiptLayout(job.Content) : null;
         using var font = new Font("Arial", 9);
         string remaining = job.Content;
         int copy = 1;
+        int rowIndex = 0;
         document.PrintPage += (sender, page) =>
         {
             var graphics = page.Graphics!;
             float width = Math.Min(page.PageBounds.Width, job.WidthMm * 100f / 25.4f);
+            if (layout != null)
+            {
+                var printable = RectangleF.Intersect(page.PageSettings.PrintableArea,
+                    new RectangleF(0, 0, width, page.PageBounds.Height));
+                printable.Inflate(-8, -4);
+                printable.Width = Math.Min(printable.Width, (job.WidthMm == 58 ? 46 : 62) * 100f / 25.4f);
+                if (printable.Width <= 0 || printable.Height <= 0)
+                    throw new IOException("Receipt paper area is too small.");
+                printable.Offset(-page.PageSettings.HardMarginX, -page.PageSettings.HardMarginY);
+                page.HasMorePages = layout.DrawPage(graphics, printable, ref rowIndex);
+                if (!page.HasMorePages && copy++ < job.Copies)
+                {
+                    rowIndex = 0;
+                    page.HasMorePages = true;
+                }
+                return;
+            }
             var bounds = new RectangleF(8, 4, Math.Max(1, width - 16), Math.Max(1, page.PageBounds.Height - 8));
             graphics.MeasureString(remaining, font, bounds.Size, StringFormat.GenericDefault, out var printed, out _);
             if (printed <= 0) throw new InvalidOperationException("Paper area is too small.");
@@ -124,7 +143,7 @@ internal sealed class PrinterTransport(bool simulated, string directory)
         {
             await client.ConnectAsync(address, job.Port, timeout.Token);
             if (job.Kind == "CHECK") return new("REACHABLE", "TCP port reachable. Verify ESC/POS with a test print.");
-            var bytes = EscPosRaster.Build(job.Content, job.WidthMm, job.CutPaper);
+            var bytes = EscPosRaster.Build(job.Content, job.WidthMm, job.CutPaper, job.Kind);
             using var stream = client.GetStream();
             writing = true;
             for (var copy = 0; copy < job.Copies; copy++)

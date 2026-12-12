@@ -2,20 +2,32 @@ using System.Drawing.Imaging;
 
 internal static class EscPosRaster
 {
-    public static byte[] Build(string content, int widthMm, bool cut)
+    public static byte[] Build(string content, int widthMm, bool cut, string? kind = null)
     {
         int width = widthMm == 58 ? 384 : 576;
         using var font = new Font("Arial", 22, GraphicsUnit.Pixel);
+        using var layout = kind != null && ReceiptLayout.AppliesTo(kind) ? new ReceiptLayout(content) : null;
+        int margin = layout != null ? (widthMm == 58 ? 24 : 40) : 12;
+        int contentWidth = width - 2 * margin;
         using var measure = new Bitmap(1, 1);
         using var graphics = Graphics.FromImage(measure);
-        var size = graphics.MeasureString(content, font, width - 24);
-        int height = Math.Max(32, checked((int)Math.Ceiling(size.Height) + 28));
+        var contentHeight = layout?.Measure(graphics, contentWidth)
+            ?? graphics.MeasureString(content, font, contentWidth).Height;
+        int height = Math.Max(32, checked((int)Math.Ceiling(contentHeight) + 28));
         if (height > 12000) throw new IOException("Receipt exceeds the raster limit.");
         using var bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb);
         using (var canvas = Graphics.FromImage(bitmap))
         {
             canvas.Clear(Color.White);
-            canvas.DrawString(content, font, Brushes.Black, new RectangleF(12, 12, width - 24, height - 12));
+            var bounds = new RectangleF(margin, 12, contentWidth, height - 24);
+            if (layout == null)
+                canvas.DrawString(content, font, Brushes.Black, bounds);
+            else
+            {
+                int rowIndex = 0;
+                if (layout.DrawPage(canvas, bounds, ref rowIndex))
+                    throw new IOException("Receipt exceeds the raster area.");
+            }
         }
         using var output = new MemoryStream();
         output.Write(new byte[] { 27, 64 });
