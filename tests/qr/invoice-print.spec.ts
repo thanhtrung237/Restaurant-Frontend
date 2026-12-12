@@ -257,18 +257,24 @@ test("saves the automatic printing preference for the selected branch", async ({
   await page.route("**/ws/**", (route) => route.abort())
   await page.route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname
+    if (path.startsWith("/api/v1/print-management/2/")) {
+      return route.fulfill({ json: [] })
+    }
     const data = path.endsWith("/branches/2") ? { id: 2, name: "Chi nhánh Quận 1" } : []
     return route.fulfill({ json: { data } })
   })
   await mockSessionRefresh(page)
   await page.goto("/restaurant-admin/settings?pos-print-terminal=1&pos-print-printer=POS-80C")
   await page.getByRole("link", { name: "Máy in" }).click()
+  const browserPrinting = page.getByText("In qua trình duyệt TT-POS", { exact: true })
+  await browserPrinting.click()
   await expect(page.getByRole("heading", { name: "POS-80C" })).toBeVisible()
   const autoPrint = page.getByRole("switch", { name: "Tự in hóa đơn khi SePay xác nhận" })
   await expect(autoPrint).toBeChecked()
   await autoPrint.click()
   await expect(autoPrint).not.toBeChecked()
   await page.reload()
+  await browserPrinting.click()
   await expect(autoPrint).not.toBeChecked()
 })
 
