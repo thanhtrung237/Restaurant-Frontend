@@ -8,6 +8,7 @@ dist-ssr
 *.ps1
 !deploy/deploy-frontend.ps1
 !open-pos-print.ps1
+!/print-agent/build-installer.ps1
 .env.local
 .agents
 .impeccable
