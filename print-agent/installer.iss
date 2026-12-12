@@ -1,7 +1,7 @@
 [Setup]
 AppId=TtPos.PrintAgent
 AppName=T&T POS Print Agent
-AppVersion=1.0.1
+AppVersion=1.0.2
 DefaultDirName={localappdata}\TT-POS\PrintAgentApp
 PrivilegesRequired=lowest
 OutputDir=release-installer

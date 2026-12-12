@@ -33,6 +33,26 @@ internal static class EscPosRaster
                     throw new IOException("Receipt exceeds the raster area.");
             }
         }
+        return Encode(bitmap, cut);
+    }
+
+    public static byte[] EncodeReceipt(Bitmap receipt, int widthMm, bool cut)
+    {
+        int width = widthMm == 58 ? 384 : 576;
+        using var paper = new Bitmap(width, receipt.Height + 32, PixelFormat.Format24bppRgb);
+        using (var graphics = Graphics.FromImage(paper))
+        {
+            graphics.Clear(Color.White);
+            graphics.DrawImageUnscaled(receipt, (width - receipt.Width) / 2, 16);
+        }
+        return Encode(paper, cut);
+    }
+
+    private static byte[] Encode(Bitmap bitmap, bool cut)
+    {
+        int width = bitmap.Width;
+        int height = bitmap.Height;
+        if (width % 8 != 0) throw new IOException("Invalid ESC/POS raster width.");
         using var output = new MemoryStream();
         output.Write(new byte[] { 27, 64 });
         int stride = width / 8;

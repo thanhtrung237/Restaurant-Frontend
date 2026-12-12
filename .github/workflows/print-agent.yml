@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - print-agent/**
+      - src/features/cashier/pages/e-invoice/invoice-print.css
+      - src/features/shared/floor-ops/kitchen-display/kitchen-print.css
       - .github/workflows/print-agent.yml
 
 permissions:

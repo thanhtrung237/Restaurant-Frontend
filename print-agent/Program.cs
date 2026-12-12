@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Win32;
 
-const string version = "1.0.1";
+const string version = "1.0.2";
 if (args.Contains("--self-test"))
 {
     var testPath = Path.Combine(Path.GetTempPath(), "ttpos-print-" + Guid.NewGuid().ToString("N"));
@@ -46,8 +46,15 @@ if (args.Contains("--self-test"))
     foreach (var (kind, layout, image) in samples)
     {
         foreach (int width in new[] { 58, 80 })
+        {
             if (EscPosRaster.Build("", width, false, kind, layout, image).Length < 100)
                 throw new InvalidOperationException($"Print layout test failed for {kind} on {width} mm paper.");
+            var cssJob = new PrintJob(Guid.NewGuid().ToString(), kind, "WINDOWS", "Virtual",
+                9100, width, 1, false, "", layout);
+            using var rendered = await BrowserPrintLayout.Render(cssJob, image, CancellationToken.None);
+            if (rendered.Height < 80 || EscPosRaster.EncodeReceipt(rendered, width, false).Length < 100)
+                throw new InvalidOperationException($"CSS receipt test failed for {kind} on {width} mm paper.");
+        }
     }
     var job = new PrintJob(Guid.NewGuid().ToString(), "TEST", "WINDOWS", "Virtual", 9100, 80, 1, false, sample);
     var simulation = new PrinterTransport(true, testPath);

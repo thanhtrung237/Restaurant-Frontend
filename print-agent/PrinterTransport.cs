@@ -81,10 +81,19 @@ internal sealed class PrinterTransport(bool simulated, string directory)
         using var qr = await LoadQr(job, cancellation);
         if (job.Layout?.QrImageUrl is not null && qr == null)
             return new("FAILED", "Không tải được mã VietQR. Thử in lại khi máy quầy có kết nối.");
+        Bitmap? rendered = null;
+        if (job.Layout != null && (ReceiptLayout.AppliesTo(job.Kind) || job.Kind == "KITCHEN"))
+        {
+            try { rendered = await BrowserPrintLayout.Render(job, qr, cancellation); }
+            catch (Exception error) when (!cancellation.IsCancellationRequested &&
+                error is IOException or OperationCanceledException or System.ComponentModel.Win32Exception or ArgumentException)
+            { return new("FAILED", "Không dựng được mẫu CSS in trên máy quầy. Kiểm tra Edge hoặc Chrome."); }
+        }
+        using var bitmap = rendered;
         return job.Transport switch
         {
-            "WINDOWS" or "USB" => PrintWindows(job, qr),
-            "LAN" => await PrintLan(job, qr, cancellation),
+            "WINDOWS" or "USB" => PrintWindows(job, qr, bitmap),
+            "LAN" => await PrintLan(job, qr, bitmap, cancellation),
             _ => new("FAILED", "Unsupported printer transport.")
         };
     }
@@ -125,7 +134,7 @@ internal sealed class PrinterTransport(bool simulated, string directory)
         }
     }
 
-    private static PrintResult PrintWindows(PrintJob job, Image? qr)
+    private static PrintResult PrintWindows(PrintJob job, Image? qr, Bitmap? bitmap)
     {
         if (!PrinterSettings.InstalledPrinters.Cast<string>().Contains(job.Target, StringComparer.OrdinalIgnoreCase))
             return new("FAILED", "The configured printer is not registered in Windows.");
@@ -143,10 +152,32 @@ internal sealed class PrinterTransport(bool simulated, string directory)
         string remaining = job.Content;
         int copy = 1;
         int rowIndex = 0;
+        int imageOffset = 0;
         document.PrintPage += (sender, page) =>
         {
             var graphics = page.Graphics!;
             float width = Math.Min(page.PageBounds.Width, job.WidthMm * 100f / 25.4f);
+            if (bitmap != null)
+            {
+                var area = RectangleF.Intersect(page.PageSettings.PrintableArea,
+                    new RectangleF(0, 0, width, page.PageBounds.Height));
+                float left = Math.Max(area.Left, 5f * 100 / 25.4f);
+                float right = Math.Min(area.Right, width - 8f * 100 / 25.4f);
+                float top = Math.Max(area.Top, 2f * 100 / 25.4f);
+                float bottom = Math.Min(area.Bottom, page.PageBounds.Height - 4f * 100 / 25.4f);
+                float scale = Math.Min(100f / bitmap.HorizontalResolution, (right - left) / bitmap.Width);
+                if (job.Kind == "PREBILL") scale = Math.Min(scale, (bottom - top) / bitmap.Height);
+                if (scale <= 0 || bottom <= top) throw new IOException("Receipt paper area is too small.");
+                int height = Math.Min(bitmap.Height - imageOffset, (int)Math.Floor((bottom - top) / scale + 0.001f));
+                if (height <= 0) throw new IOException("Receipt paper area is too short.");
+                graphics.DrawImage(bitmap, new RectangleF(left - page.PageSettings.HardMarginX,
+                    top - page.PageSettings.HardMarginY, bitmap.Width * scale, height * scale),
+                    new RectangleF(0, imageOffset, bitmap.Width, height), GraphicsUnit.Pixel);
+                imageOffset += height;
+                if (imageOffset >= bitmap.Height && copy++ < job.Copies) imageOffset = 0;
+                page.HasMorePages = imageOffset < bitmap.Height;
+                return;
+            }
             if (layout != null)
             {
                 var printable = RectangleF.Intersect(page.PageSettings.PrintableArea,
@@ -184,7 +215,7 @@ internal sealed class PrinterTransport(bool simulated, string directory)
         catch (Exception) { return new("UNKNOWN", "Windows could not confirm submission. Check the queue before reprinting."); }
     }
 
-    private static async Task<PrintResult> PrintLan(PrintJob job, Image? qr, CancellationToken cancellation)
+    private static async Task<PrintResult> PrintLan(PrintJob job, Image? qr, Bitmap? bitmap, CancellationToken cancellation)
     {
         if (!TryPrivateAddress(job.Target, out var address) || job.Port is < 1 or > 65535)
             return new("FAILED", "Invalid private IPv4 printer endpoint.");
@@ -196,7 +227,9 @@ internal sealed class PrinterTransport(bool simulated, string directory)
         {
             await client.ConnectAsync(address, job.Port, timeout.Token);
             if (job.Kind == "CHECK") return new("REACHABLE", "TCP port reachable. Verify ESC/POS with a test print.");
-            var bytes = EscPosRaster.Build(job.Content, job.WidthMm, job.CutPaper, job.Kind, job.Layout, qr);
+            var bytes = bitmap == null
+                ? EscPosRaster.Build(job.Content, job.WidthMm, job.CutPaper, job.Kind, job.Layout, qr)
+                : EscPosRaster.EncodeReceipt(bitmap, job.WidthMm, job.CutPaper);
             using var stream = client.GetStream();
             writing = true;
             for (var copy = 0; copy < job.Copies; copy++)

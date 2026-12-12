@@ -6,4 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../src/features/cashier/pages/e-invoice/invoice-print.css" LogicalName="invoice-print.css" />
+    <EmbeddedResource Include="../src/features/shared/floor-ops/kitchen-display/kitchen-print.css" LogicalName="kitchen-print.css" />
+  </ItemGroup>
 </Project>
