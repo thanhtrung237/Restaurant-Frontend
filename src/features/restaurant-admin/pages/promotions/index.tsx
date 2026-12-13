@@ -1,3 +1,5 @@
+import { ListPagination } from "@/components/common/ListPagination"
+import { useListPagination } from "@/hooks/use-list-pagination"
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { Plus, Filter } from "lucide-react"
@@ -9,7 +11,7 @@ import { PromotionTable } from "./components/PromotionTable"
 import { RESTAURANT_ADMIN_PATHS } from "@/app/router/paths"
 import { useAuthStore } from "@/stores/auth.store"
 import {
-  usePromotionsByRestaurant,
+  useRestaurantPromotionList,
   useChangePromotionStatus,
   useDeletePromotion,
 } from "@/api/promotions.api"
@@ -49,13 +51,9 @@ export default function PromotionsPage({
   const [filterStatus, setFilterStatus] = useState<FilterStatus>("ALL")
 
   // Fetch promotions từ API — Tự động làm mới mỗi 20 giây để cập nhật lượt dùng real-time
-  const { data, isLoading } = usePromotionsByRestaurant(restaurantId, undefined, {
-    refetchInterval: 20000,
-  })
+  const { data: allPromotions = [], isLoading } = useRestaurantPromotionList(restaurantId)
   const changeStatusMutation = useChangePromotionStatus()
   const deleteMutation = useDeletePromotion()
-
-  const allPromotions = data?.content ?? []
 
   // Lọc theo trạng thái hiển thị
   const promotions = allPromotions.filter((promo) => {
@@ -66,6 +64,8 @@ export default function PromotionsPage({
     }
     return promo.status === filterStatus
   })
+
+  const { pageItems, pager } = useListPagination(promotions, `${restaurantId}:${filterStatus}`)
 
   // Đếm số lượng theo từng trạng thái
   const counts = {
@@ -190,7 +190,7 @@ export default function PromotionsPage({
           </div>
         ) : (
           <PromotionTable
-            promotions={promotions}
+            promotions={pageItems}
             onToggleStatus={handleToggleStatus}
             onEditPromotion={handleEditPromotion}
             onDeletePromotion={handleDeletePromotion}
@@ -198,6 +198,7 @@ export default function PromotionsPage({
             isUpdating={changeStatusMutation.isPending || deleteMutation.isPending}
           />
         )}
+        {!isLoading && <ListPagination {...pager} />}
       </div>
 
       {/* FAB cho mobile */}

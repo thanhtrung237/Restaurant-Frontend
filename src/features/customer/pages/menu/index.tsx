@@ -1,3 +1,5 @@
+import { ListPagination } from "@/components/common/ListPagination"
+import { useListPagination } from "@/hooks/use-list-pagination"
 import * as React from "react"
 import { useNavigate, useParams, generatePath } from "react-router-dom"
 import {
@@ -207,6 +209,11 @@ export default function MenuPage() {
 
     return filtered
   }, [visibleItems, activeCategoryId, searchText])
+  const { pageItems, pager } = useListPagination(
+    dishes,
+    JSON.stringify([branchId, activeCategoryId, searchText]),
+  )
+  const invoiceBannerPages = useListPagination(invoicePromos, String(branchId))
 
   // Clear search khi nhấn ESC
   React.useEffect(() => {
@@ -518,31 +525,34 @@ export default function MenuPage() {
               chỉ nhắc điều kiện để khách biết. Lượt có thể hết trước lúc chốt bàn.
           ---- */}
           {invoicePromos.length > 0 ? (
-            <div className="mb-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:[&>:only-child]:col-span-2">
-              {invoicePromos.map((promo) => {
-                const { discount } = calculatePromoDiscount(promo, cartSubtotal)
-                return (
-                  <div
-                    key={promo.id}
-                    className="flex min-w-0 items-start gap-3 rounded-card border border-brand-primary/25 border-s-4 border-s-brand-primary bg-brand-primary-subtle px-3.5 py-3.5 shadow-2xs sm:gap-3.5 sm:px-4"
-                  >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary text-text-on-brand">
-                      <PartyPopper aria-hidden="true" className="size-5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-base leading-snug font-bold break-words text-brand-primary">
-                        {promo.name}
-                      </p>
-                      <p className="mt-1 text-xs leading-relaxed break-words text-text-secondary sm:text-sm">
-                        {promo.description || "Áp dụng khi chốt hóa đơn"}.
-                        {discount > 0
-                          ? ` Dự kiến giảm ${discount.toLocaleString("vi-VN")}đ.`
-                          : " (Tổng hóa đơn chưa đủ điều kiện)"}
-                      </p>
+            <div className="mb-5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:[&>:only-child]:col-span-2">
+                {invoiceBannerPages.pageItems.map((promo) => {
+                  const { discount } = calculatePromoDiscount(promo, cartSubtotal)
+                  return (
+                    <div
+                      key={promo.id}
+                      className="flex min-w-0 items-start gap-3 rounded-card border border-brand-primary/25 border-s-4 border-s-brand-primary bg-brand-primary-subtle px-3.5 py-3.5 shadow-2xs sm:gap-3.5 sm:px-4"
+                    >
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary text-text-on-brand">
+                        <PartyPopper aria-hidden="true" className="size-5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-base leading-snug font-bold break-words text-brand-primary">
+                          {promo.name}
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed break-words text-text-secondary sm:text-sm">
+                          {promo.description || "Áp dụng khi chốt hóa đơn"}.
+                          {discount > 0
+                            ? ` Dự kiến giảm ${discount.toLocaleString("vi-VN")}đ.`
+                            : " (Tổng hóa đơn chưa đủ điều kiện)"}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                )
-              })}
+                  )
+                })}
+              </div>
+              <ListPagination {...invoiceBannerPages.pager} label="Phân trang ưu đãi hóa đơn" />
             </div>
           ) : null}
 
@@ -580,7 +590,7 @@ export default function MenuPage() {
                 )}
               </div>
             ) : (
-              dishes.map((dish) => {
+              pageItems.map((dish) => {
                 // BR-05: món hết hàng tại chi nhánh KHÔNG hiển thị trên menu khách —
                 // backend `getMenuForCustomer()` đã lọc sẵn `stockStatus == AVAILABLE`,
                 // nên ở đây không cần (và không được) hiển thị nhãn "Hết hàng".
@@ -637,6 +647,7 @@ export default function MenuPage() {
               })
             )}
           </div>
+          {!isLoading && !error && <ListPagination {...pager} />}
         </div>
       </div>
 
@@ -701,6 +712,8 @@ interface PromotionsModalProps {
 function PromotionsModal({ promotions, cartSubtotal, onClose }: PromotionsModalProps) {
   const itemPromos = promotions.filter((p) => p.applyLevel === "ITEM")
   const invoicePromos = promotions.filter((p) => p.applyLevel === "INVOICE")
+  const itemPages = useListPagination(itemPromos)
+  const invoicePages = useListPagination(invoicePromos)
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center">
@@ -741,10 +754,11 @@ function PromotionsModal({ promotions, cartSubtotal, onClose }: PromotionsModalP
                 </h3>
               </div>
               <div className="space-y-3">
-                {itemPromos.map((promo) => (
+                {itemPages.pageItems.map((promo) => (
                   <PromotionCard key={promo.id} promotion={promo} type="item" />
                 ))}
               </div>
+              <ListPagination {...itemPages.pager} label="Phân trang khuyến mãi món" />
             </div>
           )}
 
@@ -758,7 +772,7 @@ function PromotionsModal({ promotions, cartSubtotal, onClose }: PromotionsModalP
                 </h3>
               </div>
               <div className="space-y-3">
-                {invoicePromos.map((promo) => {
+                {invoicePages.pageItems.map((promo) => {
                   const { discount } = calculatePromoDiscount(promo, cartSubtotal)
                   return (
                     <PromotionCard
@@ -771,6 +785,7 @@ function PromotionsModal({ promotions, cartSubtotal, onClose }: PromotionsModalP
                   )
                 })}
               </div>
+              <ListPagination {...invoicePages.pager} label="Phân trang khuyến mãi hóa đơn" />
             </div>
           )}
 

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/http"
 import { qk } from "@/lib/query-keys"
+import { fetchListPages } from "./fetch-list-pages"
 import type { PageParams, PageResponse } from "@/types/api"
 import type { Dish } from "@/types/models"
 import type { DishStatus } from "@/types/enums"
@@ -55,6 +56,15 @@ export function useDishesByRestaurant(
     enabled: typeof restaurantId === "number",
   })
 }
+export function useRestaurantDishList(restaurantId?: number) {
+  return useQuery({
+    queryKey: [...qk.dishes.byRestaurant(restaurantId as number), "full-list"],
+    queryFn: () =>
+      fetchListPages((page) => getDishesByRestaurant(restaurantId as number, { page, size: 500 })),
+    enabled: typeof restaurantId === "number",
+  })
+}
+
 export function useDishesByBranch(branchId?: number) {
   return useQuery({
     queryKey: qk.dishes.byBranch(branchId as number),

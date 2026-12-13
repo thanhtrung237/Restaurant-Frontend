@@ -1,3 +1,5 @@
+import { ListPagination } from "@/components/common/ListPagination"
+import { useListPagination } from "@/hooks/use-list-pagination"
 import { useBranchOperationalPermissions } from "@/api/operational-permissions.api"
 import React, { useState, useMemo, useRef } from "react"
 import { Pencil, RotateCcw } from "lucide-react"
@@ -143,6 +145,10 @@ export const BranchMenuManagementTab: React.FC<BranchMenuManagementTabProps> = (
       matchesFilter(item, filter) &&
       (item.dishName.toLowerCase().includes(query) ||
         item.categoryName?.toLowerCase().includes(query)),
+  )
+  const { pageItems, pager } = useListPagination(
+    filteredItems,
+    JSON.stringify([branchId, category, filter, query]),
   )
   const isLoading = menuQuery.isLoading || overridesQuery.isLoading
   const loadFailed = menuQuery.isError || overridesQuery.isError
@@ -415,7 +421,7 @@ export const BranchMenuManagementTab: React.FC<BranchMenuManagementTabProps> = (
       <div aria-busy={isLoading} className="lg:hidden">
         {showItems ? (
           <ul className="space-y-3">
-            {filteredItems.map((item) => (
+            {pageItems.map((item) => (
               <li
                 key={item.dishId}
                 className="rounded-card border border-border-default bg-surface-card p-4 shadow-2xs"
@@ -493,7 +499,7 @@ export const BranchMenuManagementTab: React.FC<BranchMenuManagementTabProps> = (
           </TableHeader>
           <TableBody>
             {showItems ? (
-              filteredItems.map((item) => (
+              pageItems.map((item) => (
                 <TableRow
                   key={item.dishId}
                   className="hover:bg-surface-muted/30 transition-colors border-b border-border-default last:border-b-0"
@@ -547,6 +553,8 @@ export const BranchMenuManagementTab: React.FC<BranchMenuManagementTabProps> = (
           </TableBody>
         </Table>
       </div>
+
+      {showItems && <ListPagination {...pager} />}
 
       {/* Modals */}
       <DishOptionsDialog

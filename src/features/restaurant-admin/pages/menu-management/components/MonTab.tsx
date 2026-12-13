@@ -1,3 +1,5 @@
+import { ListPagination } from "@/components/common/ListPagination"
+import { useListPagination } from "@/hooks/use-list-pagination"
 import { useState } from "react"
 import { Pencil } from "lucide-react"
 import { DishThumbnail } from "@/components/common/DishThumbnail"
@@ -50,6 +52,11 @@ export function MonTab({
       [dish.name, dish.description, dish.category].some((text) =>
         text?.toLowerCase().includes(query),
       ),
+  )
+
+  const { pageItems, pager } = useListPagination(
+    filteredDishes,
+    JSON.stringify([query, category, status]),
   )
 
   return (
@@ -134,7 +141,7 @@ export function MonTab({
                 </TableCell>
               </TableRow>
             ) : (
-              filteredDishes.map((dish) => {
+              pageItems.map((dish) => {
                 const price = `${dish.price.toLocaleString("vi-VN")}đ`
                 return (
                   <TableRow key={dish.id}>
@@ -177,6 +184,7 @@ export function MonTab({
           </TableBody>
         </Table>
       </div>
+      {!isLoading && !loadError && <ListPagination {...pager} />}
     </div>
   )
 }

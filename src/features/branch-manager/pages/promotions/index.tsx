@@ -1,3 +1,5 @@
+import { ListPagination } from "@/components/common/ListPagination"
+import { useListPagination } from "@/hooks/use-list-pagination"
 import { RefreshCw, Tag } from "lucide-react"
 import { useActivePromotionsByBranch } from "@/api/promotions.api"
 import { useBranchMenuOverview } from "@/api/branch-menu.api"
@@ -24,6 +26,7 @@ export default function BranchManagerPromotionsPage() {
     refetch,
   } = useActivePromotionsByBranch(branchId)
   const { data: menu = [] } = useBranchMenuOverview(branchId)
+  const { pageItems, pager } = useListPagination(promotions, String(branchId))
 
   return (
     <div className="min-w-0">
@@ -59,7 +62,7 @@ export default function BranchManagerPromotionsPage() {
           <EmptyState icon={Tag} title="Chi nhánh chưa có khuyến mãi áp dụng lúc này" />
         ) : (
           <ul role="list" className="grid min-w-0 gap-4 lg:grid-cols-2">
-            {promotions.map((promotion) => {
+            {pageItems.map((promotion) => {
               const condition = parseCondition(promotion.condition)
               const targets =
                 condition?.target === "specific_dish"
@@ -134,6 +137,7 @@ export default function BranchManagerPromotionsPage() {
             })}
           </ul>
         )}
+        {!isLoading && !isError && <ListPagination {...pager} />}
       </div>
     </div>
   )

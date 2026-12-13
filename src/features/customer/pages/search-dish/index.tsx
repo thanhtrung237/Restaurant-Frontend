@@ -1,3 +1,5 @@
+import { ListPagination } from "@/components/common/ListPagination"
+import { useListPagination } from "@/hooks/use-list-pagination"
 import * as React from "react"
 import { useNavigate, useParams, generatePath } from "react-router-dom"
 import { ChevronLeft, Check, SearchX } from "lucide-react"
@@ -84,14 +86,19 @@ export default function SearchDishPage() {
     return Array.from(seen, ([id, label]) => ({ id, label }))
   }, [rawResults])
 
-  React.useEffect(() => {
+  function updateQuery(value: string) {
+    setQuery(value)
     setActiveFilterId(ALL_FILTER_ID)
-  }, [query])
+  }
 
   const results =
     activeFilterId === ALL_FILTER_ID
       ? rawResults
       : rawResults.filter((d) => d.categoryId === activeFilterId)
+  const { pageItems, pager } = useListPagination(
+    results,
+    JSON.stringify([branchId, query.trim(), ignoreDiacritics, activeFilterId]),
+  )
 
   const quickAdd = useCustomerCartStore((s) => s.quickAdd)
 
@@ -151,8 +158,8 @@ export default function SearchDishPage() {
           <SearchInput
             autoFocus
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onClear={() => setQuery("")}
+            onChange={(e) => updateQuery(e.target.value)}
+            onClear={() => updateQuery("")}
             placeholder="Tìm món trong thực đơn..."
             className="flex-1"
           />
@@ -208,7 +215,7 @@ export default function SearchDishPage() {
               {/* ---- Danh sách kết quả ---- */}
               {results.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {results.map((dish) => {
+                  {pageItems.map((dish) => {
                     // BR-05: món hết hàng không hiển thị cho khách — `useBranchMenu`
                     // lấy từ endpoint khách, backend đã lọc sẵn `stockStatus == AVAILABLE`.
                     const showOriginalPrice =
@@ -238,6 +245,7 @@ export default function SearchDishPage() {
                   description="Thử từ khoá khác hoặc kiểm tra lại chính tả."
                 />
               )}
+              <ListPagination {...pager} />
             </>
           ) : isLoading ? (
             <p className="pt-10 text-center text-sm text-text-tertiary">Đang tải thực đơn...</p>

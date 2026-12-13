@@ -1,3 +1,5 @@
+import { ListPagination } from "@/components/common/ListPagination"
+import { useListPagination } from "@/hooks/use-list-pagination"
 import * as React from "react"
 import { useNavigate, useSearchParams, generatePath } from "react-router-dom"
 import { FileText, ChevronRight, ReceiptText } from "lucide-react"
@@ -82,6 +84,7 @@ export default function InvoiceListPage() {
     filters.status === "ALL"
       ? matchingInvoices
       : matchingInvoices.filter((invoice) => paymentStatus(invoice.status) === filters.status)
+  const { pageItems, pager } = useListPagination(filtered, `${branchId}:${JSON.stringify(filters)}`)
   const locations = getInvoiceLocations(invoices)
   const totalPaid = filtered
     .filter((invoice) => paymentStatus(invoice.status) === "PAID")
@@ -241,7 +244,7 @@ export default function InvoiceListPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((inv) => (
+                pageItems.map((inv) => (
                   <tr
                     key={inv.id}
                     onClick={() => handleRowClick(inv)}
@@ -307,7 +310,7 @@ export default function InvoiceListPage() {
               <EmptyRow hasFilter={hasActiveFilter} />
             </div>
           ) : (
-            filtered.map((inv) => (
+            pageItems.map((inv) => (
               <button
                 key={inv.id}
                 type="button"
@@ -346,6 +349,7 @@ export default function InvoiceListPage() {
             </p>
           )}
         </div>
+        {!isLoading && !isError && <ListPagination {...pager} />}
       </div>
     </div>
   )

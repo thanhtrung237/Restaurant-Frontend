@@ -1,3 +1,5 @@
+import { ListPagination } from "@/components/common/ListPagination"
+import { useListPagination } from "@/hooks/use-list-pagination"
 import React from "react"
 import { Layers, Pencil, Trash2, ChevronDown, ChevronUp, UtensilsCrossed } from "lucide-react"
 import { IconButton } from "@/components/ui/icon-button"
@@ -38,6 +40,7 @@ export const OptionGroupTab: React.FC<OptionGroupTabProps> = ({
     const term = searchTerm.toLowerCase().trim()
     return groups.filter((g) => g.name.toLowerCase().includes(term))
   }, [groups, searchTerm])
+  const { pageItems, pager } = useListPagination(filteredGroups, searchTerm.trim().toLowerCase())
 
   if (isLoading) {
     return (
@@ -97,7 +100,7 @@ export const OptionGroupTab: React.FC<OptionGroupTabProps> = ({
   return (
     <div className="pt-1">
       <div className="overflow-hidden rounded-card border border-border-default bg-surface-card divide-y divide-border-default shadow-2xs">
-        {filteredGroups.map((group) => (
+        {pageItems.map((group) => (
           <OptionGroupRow
             key={group.id}
             group={group}
@@ -106,6 +109,7 @@ export const OptionGroupTab: React.FC<OptionGroupTabProps> = ({
           />
         ))}
       </div>
+      <ListPagination {...pager} />
     </div>
   )
 }

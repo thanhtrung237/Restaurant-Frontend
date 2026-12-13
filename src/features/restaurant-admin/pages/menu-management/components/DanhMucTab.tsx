@@ -1,3 +1,5 @@
+import { ListPagination } from "@/components/common/ListPagination"
+import { useListPagination } from "@/hooks/use-list-pagination"
 import React from "react"
 import { GripVertical, Pencil, Trash2 } from "lucide-react"
 import { Switch } from "@/components/ui/switch"
@@ -32,10 +34,12 @@ export const DanhMucTab: React.FC<DanhMucTabProps> = ({
   onEditCategory,
   onDeleteCategory,
 }) => {
+  const { pageItems, pager } = useListPagination(categories)
+
   return (
     <div className="pt-1">
       <div className="overflow-hidden rounded-card border border-border-default bg-surface-card divide-y divide-border-default shadow-2xs">
-        {categories.map((cat) => (
+        {pageItems.map((cat) => (
           <div
             key={cat.id}
             className="p-4 sm:px-6 flex items-center justify-between gap-3 hover:bg-surface-muted/30 transition-colors"
@@ -116,6 +120,7 @@ export const DanhMucTab: React.FC<DanhMucTabProps> = ({
           </div>
         ))}
       </div>
+      <ListPagination {...pager} />
     </div>
   )
 }

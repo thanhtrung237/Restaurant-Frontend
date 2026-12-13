@@ -29,7 +29,7 @@ import {
 } from "@/api/categories.api"
 import {
   getDish,
-  useDishesByRestaurant,
+  useRestaurantDishList,
   useCreateDish,
   useUpdateDish,
   useChangeDishStatus,
@@ -72,9 +72,6 @@ import type { MenuTabType, DishItem, CategoryItem } from "./types"
  *   - QuanLy/Quản lý danh mục.png
  *   - QuanLy/Menu chi nhánh.png
  */
-/** Lấy một trang lớn thay vì phân trang — xem chú thích ở chỗ gọi. */
-const DISH_PAGE_SIZE = 500
-
 export default function MenuManagementPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const role = useAuthStore((s) => s.role)
@@ -115,12 +112,7 @@ export default function MenuManagementPage() {
       : []
   const targetBranchId = scopeBranchId ?? (isRestaurantAdmin ? localBranchId : null)
   const selectedBranch = branches.find((branch) => branch.id === targetBranchId)
-  // Lấy một trang lớn thay vì phân trang: màn này cần đếm & lọc trên toàn bộ danh sách.
-  // Nếu vượt DISH_PAGE_SIZE thì cảnh báo trên UI (xem docs/todo.md).
-  const dishesQuery = useDishesByRestaurant(isRestaurantAdmin ? restaurantId : undefined, {
-    page: 0,
-    size: DISH_PAGE_SIZE,
-  })
+  const dishesQuery = useRestaurantDishList(isRestaurantAdmin ? restaurantId : undefined)
 
   const apiCategories: Category[] = useMemo(
     () => categoriesQuery.data ?? [],
@@ -130,9 +122,7 @@ export default function MenuManagementPage() {
     () => optionGroupsQuery.data ?? [],
     [optionGroupsQuery.data],
   )
-  const allApiDishes: Dish[] = useMemo(() => dishesQuery.data?.content ?? [], [dishesQuery.data])
-  const totalDishElements = dishesQuery.data?.totalElements ?? 0
-  const isTruncated = totalDishElements > allApiDishes.length
+  const allApiDishes: Dish[] = useMemo(() => dishesQuery.data ?? [], [dishesQuery.data])
 
   /** Tab "Món" của Menu NHÀ HÀNG chỉ hiện món gốc — món riêng chi nhánh thuộc FR-MNU-04. */
   const restaurantDishes = useMemo(
@@ -721,13 +711,6 @@ export default function MenuManagementPage() {
           </div>
         )}
       </div>
-
-      {activeTab === "mon" && isTruncated ? (
-        <p className="rounded-lg bg-status-warning-subtle px-3.5 py-2.5 text-xs font-medium text-status-warning">
-          Đang hiển thị {allApiDishes.length}/{totalDishElements} món. Danh sách vượt quá giới hạn
-          tải một lần — cần bổ sung phân trang.
-        </p>
-      ) : null}
 
       <CategoryModal
         isOpen={categoryModal.open}

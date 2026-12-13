@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/http"
 import { qk } from "@/lib/query-keys"
+import { fetchListPages } from "./fetch-list-pages"
 import type { PageParams, PageResponse } from "@/types/api"
 import type { Promotion, PromotionBranch } from "@/types/models"
 import type { PromotionStatus } from "@/types/enums"
@@ -66,6 +67,18 @@ export function usePromotionsByRestaurant(
     refetchInterval: options?.refetchInterval,
   })
 }
+export function useRestaurantPromotionList(restaurantId?: number) {
+  return useQuery({
+    queryKey: [...qk.promotions.byRestaurant(restaurantId as number), "full-list"],
+    queryFn: () =>
+      fetchListPages((page) =>
+        getPromotionsByRestaurant(restaurantId as number, { page, size: 100 }),
+      ),
+    enabled: typeof restaurantId === "number",
+    refetchInterval: 20000,
+  })
+}
+
 export function usePromotionsByBranch(branchId?: number) {
   return useQuery({
     queryKey: qk.promotionBranches.byBranch(branchId as number),

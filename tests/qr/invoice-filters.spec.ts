@@ -68,6 +68,55 @@ const invoices = [
   },
 ]
 
+test("paginates filtered invoices and keeps the total across pages", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.clock.setFixedTime(new Date("2026-11-26T18:00:00Z"))
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "pho-viet-auth",
+      JSON.stringify({
+        version: 1,
+        state: {
+          role: "RESTAURANT_ADMIN",
+          account: { id: 1, restaurantId: 1, fullName: "Quản trị" },
+        },
+      }),
+    )
+  })
+  const rows = Array.from({ length: 12 }, (_, i) => ({
+    ...invoices[1],
+    id: i + 100,
+    invoiceNumber: `HD-PAGER-${String(i + 1).padStart(2, "0")}`,
+  }))
+  await page.route("**/ws/**", (route) => route.abort())
+  await page.route("**/api/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    const data = path.endsWith("/invoices/branch/2")
+      ? rows
+      : path.endsWith("/branches/restaurant/1")
+        ? branches
+        : []
+    return route.fulfill({ json: { data } })
+  })
+  await mockSessionRefresh(page)
+  await page.goto("/restaurant-admin/invoices?chi-nhanh=2")
+  await expect(page.getByText("Trang 1 / 2")).toBeVisible({ timeout: 30_000 })
+  await page.getByRole("button", { name: "Trang sau" }).click()
+  await expect(page.getByText("Trang 2 / 2")).toBeVisible()
+  await expect(
+    page.getByText("HD-PAGER-12", { exact: true }).filter({ visible: true }),
+  ).toBeVisible()
+  await expect(page.getByText("HD-PAGER-01", { exact: true })).toHaveCount(0)
+  await expect(page.getByText("12 hóa đơn · Tổng đã thu: 2.400.000đ")).toBeVisible()
+  const search = page.getByRole("textbox", { name: "Tìm theo số hóa đơn, tên bàn hoặc nhân viên" })
+  await search.fill("HD-PAGER-01")
+  await search.press("Enter")
+  await expect(
+    page.getByText("HD-PAGER-01", { exact: true }).filter({ visible: true }),
+  ).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "Phân trang danh sách" })).toHaveCount(0)
+})
+
 for (const width of [360, 834, 1440]) {
   test(`filters invoices by Vietnam dates and keeps applied state on return at ${width}px`, async ({
     page,
