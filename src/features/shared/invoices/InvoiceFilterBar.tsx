@@ -21,7 +21,7 @@ interface InvoiceFilterBarProps {
   counts?: Record<PaymentFilter, number>
   today: string
   locations: InvoiceLocation[]
-  branchSelector?: ReactNode
+  listControls?: ReactNode
   onChange: (next: InvoiceFiltersValue) => void
 }
 
@@ -30,7 +30,7 @@ export function InvoiceFilterBar({
   counts,
   today,
   locations,
-  branchSelector,
+  listControls,
   onChange,
 }: InvoiceFilterBarProps) {
   const { advanced, range, search, status } = filters
@@ -82,7 +82,7 @@ export function InvoiceFilterBar({
       aria-label="Bộ lọc hóa đơn"
       className="min-w-0 space-y-3 rounded-card border border-border-default bg-surface-card p-3 sm:p-4"
     >
-      {branchSelector}
+      {listControls}
       <div
         role="group"
         aria-label="Trạng thái thanh toán"

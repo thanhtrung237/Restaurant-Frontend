@@ -21,6 +21,7 @@ import {
   getInvoiceLocations,
   paymentStatus,
   readInvoiceFilters,
+  sortInvoicesByCreatedAt,
   writeInvoiceFilters,
   type InvoiceFiltersValue,
   type PaymentFilter,
@@ -84,7 +85,12 @@ export default function InvoiceListPage() {
     filters.status === "ALL"
       ? matchingInvoices
       : matchingInvoices.filter((invoice) => paymentStatus(invoice.status) === filters.status)
-  const { pageItems, pager } = useListPagination(filtered, `${branchId}:${JSON.stringify(filters)}`)
+  const dateOrder = searchParams.get("thu-tu") === "cu-nhat" ? "oldest" : "newest"
+  const sortedInvoices = sortInvoicesByCreatedAt(filtered, dateOrder)
+  const { pageItems, pager } = useListPagination(
+    sortedInvoices,
+    JSON.stringify([branchId, filters, dateOrder]),
+  )
   const locations = getInvoiceLocations(invoices)
   const totalPaid = filtered
     .filter((invoice) => paymentStatus(invoice.status) === "PAID")
@@ -171,31 +177,47 @@ export default function InvoiceListPage() {
           today={today}
           locations={locations}
           onChange={updateFilters}
-          branchSelector={
-            isRestaurantAdmin && (
-              <div className="w-full max-w-sm">
+          listControls={
+            <div className="flex flex-wrap gap-3">
+              {isRestaurantAdmin && (
+                <div className="w-full sm:max-w-sm">
+                  <InvoiceFilterSelect
+                    label="Chi nhánh"
+                    value={String(branchId)}
+                    options={branches.map((branch) => ({
+                      value: String(branch.id),
+                      label: branch.name,
+                    }))}
+                    onChange={(nextBranchId) => {
+                      const next = writeInvoiceFilters(searchParams, {
+                        ...filters,
+                        advanced: { ...filters.advanced, area: "", table: "" },
+                      })
+                      next.set("chi-nhanh", nextBranchId)
+                      setSearchParams(next, { replace: true })
+                    }}
+                  />
+                </div>
+              )}
+              <div className="w-full sm:max-w-56">
                 <InvoiceFilterSelect
-                  label="Chi nhánh"
-                  value={String(branchId)}
-                  options={branches.map((branch) => ({
-                    value: String(branch.id),
-                    label: branch.name,
-                  }))}
-                  onChange={(nextBranchId) => {
-                    const next = writeInvoiceFilters(searchParams, {
-                      ...filters,
-                      advanced: { ...filters.advanced, area: "", table: "" },
-                    })
-                    next.set("chi-nhanh", nextBranchId)
+                  label="Sắp xếp theo ngày tạo"
+                  value={dateOrder}
+                  options={[
+                    { value: "newest", label: "Mới nhất trước" },
+                    { value: "oldest", label: "Cũ nhất trước" },
+                  ]}
+                  onChange={(value) => {
+                    const next = new URLSearchParams(searchParams)
+                    if (value === "oldest") next.set("thu-tu", "cu-nhat")
+                    else next.delete("thu-tu")
                     setSearchParams(next, { replace: true })
                   }}
                 />
               </div>
-            )
+            </div>
           }
         />
-
-        {!isLoading && !isError && <ListPagination {...pager} />}
 
         {/* BẢNG DESKTOP */}
         <div className="hidden md:block min-w-0 max-w-full overflow-x-auto rounded-card border border-border-default bg-surface-card shadow-xs">
@@ -351,6 +373,7 @@ export default function InvoiceListPage() {
             </p>
           )}
         </div>
+        {!isLoading && !isError && <ListPagination {...pager} />}
       </div>
     </div>
   )

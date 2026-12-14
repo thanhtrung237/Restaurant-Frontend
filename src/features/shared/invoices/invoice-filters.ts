@@ -85,12 +85,33 @@ function validDateKey(value: string | null): value is string {
 
 // Java LocalDateTime already represents Vietnam wall time. Older ISO values with an
 // offset represent instants and must be converted before comparing calendar dates.
+const LOCAL_INVOICE_TIMESTAMP = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?)?$/
+
 function invoiceTimestamp(value?: string) {
   if (!value) return null
-  const local = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?)?$/.exec(value)
+  const local = LOCAL_INVOICE_TIMESTAMP.exec(value)
   if (local) return { day: local[1], time: local[2] }
   const date = new Date(value)
   return isValid(date) ? vietnamTimestamp(date) : null
+}
+
+export function sortInvoicesByCreatedAt(invoices: InvoiceListItem[], order: "newest" | "oldest") {
+  const direction = order === "newest" ? -1 : 1
+  return invoices
+    .map((invoice) => {
+      const value = invoice.createdAt ?? ""
+      const local = LOCAL_INVOICE_TIMESTAMP.exec(value)
+      const timestamp = local
+        ? Date.parse(local[2] ? `${value.replace(" ", "T")}+07:00` : `${local[1]}T00:00:00+07:00`)
+        : Date.parse(value)
+      return { invoice, timestamp: Number.isFinite(timestamp) ? timestamp : null }
+    })
+    .sort((a, b) => {
+      if (a.timestamp === null && b.timestamp !== null) return 1
+      if (b.timestamp === null && a.timestamp !== null) return -1
+      return direction * ((a.timestamp ?? 0) - (b.timestamp ?? 0) || a.invoice.id - b.invoice.id)
+    })
+    .map(({ invoice }) => invoice)
 }
 
 export function formatInvoiceDateTime(value?: string) {
