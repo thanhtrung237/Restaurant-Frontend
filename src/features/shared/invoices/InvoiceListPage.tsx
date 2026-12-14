@@ -195,6 +195,8 @@ export default function InvoiceListPage() {
           }
         />
 
+        {!isLoading && !isError && <ListPagination {...pager} />}
+
         {/* BẢNG DESKTOP */}
         <div className="hidden md:block min-w-0 max-w-full overflow-x-auto rounded-card border border-border-default bg-surface-card shadow-xs">
           <table className="w-full text-sm">
@@ -349,7 +351,6 @@ export default function InvoiceListPage() {
             </p>
           )}
         </div>
-        {!isLoading && !isError && <ListPagination {...pager} />}
       </div>
     </div>
   )

@@ -70,6 +70,7 @@ const invoices = [
 
 test("paginates filtered invoices and keeps the total across pages", async ({ page }) => {
   test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1280, height: 800 })
   await page.clock.setFixedTime(new Date("2026-11-26T18:00:00Z"))
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -101,6 +102,7 @@ test("paginates filtered invoices and keeps the total across pages", async ({ pa
   await mockSessionRefresh(page)
   await page.goto("/restaurant-admin/invoices?chi-nhanh=2")
   await expect(page.getByText("Trang 1 / 2")).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole("navigation", { name: "Phân trang danh sách" })).toBeInViewport()
   await page.getByRole("button", { name: "Trang sau" }).click()
   await expect(page.getByText("Trang 2 / 2")).toBeVisible()
   await expect(
