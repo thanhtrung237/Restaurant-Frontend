@@ -1,5 +1,5 @@
 import React from "react"
-import { ChevronDown, MapPin, User } from "lucide-react"
+import { Check, ChevronDown, MapPin, User } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   DropdownMenu,
@@ -34,6 +34,13 @@ const STATUS_OPTIONS: { id: StaffStatusFilter; label: string }[] = [
   { id: "INACTIVE", label: ACCOUNT_STATUS_LABEL.INACTIVE },
 ]
 
+const filterTrigger =
+  "inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-xl border border-border-default bg-surface-card px-3 py-1.5 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+const selectedFilterTrigger =
+  "border-brand-primary/30 bg-brand-primary-subtle text-brand-primary-hover hover:bg-brand-primary-subtle"
+const selectedFilterOption =
+  "bg-brand-primary-subtle text-brand-primary-hover hover:bg-brand-primary-subtle"
+
 function labelOf(options: StaffFilterOption[], value: StaffFilterValue, fallback: string): string {
   return options.find((option) => option.value === value)?.label ?? fallback
 }
@@ -60,8 +67,11 @@ export const StaffFilterBar: React.FC<StaffFilterBarProps> = ({
 }) => {
   return (
     <div className="flex flex-col justify-between gap-3 py-1 sm:flex-row sm:items-center">
-      {/* Chip trạng thái */}
-      <div className="flex items-center gap-2">
+      <div
+        className="flex flex-wrap items-center gap-2"
+        role="group"
+        aria-label="Lọc theo trạng thái"
+      >
         {STATUS_OPTIONS.map((option) => {
           const isActive = statusFilter === option.id
           return (
@@ -71,10 +81,10 @@ export const StaffFilterBar: React.FC<StaffFilterBarProps> = ({
               onClick={() => onStatusFilterChange(option.id)}
               aria-pressed={isActive}
               className={cn(
-                "cursor-pointer rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+                "cursor-pointer rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 isActive
-                  ? "bg-[#EA4A2A] text-white shadow-xs"
-                  : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50",
+                  ? "border border-brand-primary bg-brand-primary text-text-on-brand shadow-xs hover:border-brand-primary-hover hover:bg-brand-primary-hover"
+                  : "border border-border-default bg-surface-card text-text-secondary hover:bg-surface-muted hover:text-text-primary",
               )}
             >
               {option.label}
@@ -89,11 +99,11 @@ export const StaffFilterBar: React.FC<StaffFilterBarProps> = ({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+              className={cn(filterTrigger, selectedBranch !== "ALL" && selectedFilterTrigger)}
             >
-              <MapPin className="size-4 text-gray-500" />
+              <MapPin className="size-4 shrink-0" />
               <span>{labelOf(branchOptions, selectedBranch, "Tất cả chi nhánh")}</span>
-              <ChevronDown className="ml-0.5 size-3.5 text-gray-400" />
+              <ChevronDown className="ml-0.5 size-3.5 shrink-0" />
             </button>
           </DropdownMenuTrigger>
           {/*
@@ -106,7 +116,12 @@ export const StaffFilterBar: React.FC<StaffFilterBarProps> = ({
               <DropdownMenuItem
                 key={String(option.value)}
                 onClick={() => onBranchChange(option.value)}
-                className="cursor-pointer text-sm"
+                aria-pressed={option.value === selectedBranch}
+                icon={option.value === selectedBranch ? <Check aria-hidden="true" /> : undefined}
+                className={cn(
+                  "cursor-pointer focus-visible:ring-2 focus-visible:ring-ring",
+                  option.value === selectedBranch && selectedFilterOption,
+                )}
               >
                 {option.label}
               </DropdownMenuItem>
@@ -119,11 +134,11 @@ export const StaffFilterBar: React.FC<StaffFilterBarProps> = ({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+              className={cn(filterTrigger, selectedRole !== "ALL" && selectedFilterTrigger)}
             >
-              <User className="size-4 text-gray-500" />
+              <User className="size-4 shrink-0" />
               <span>{labelOf(roleOptions, selectedRole, "Tất cả vai trò")}</span>
-              <ChevronDown className="ml-0.5 size-3.5 text-gray-400" />
+              <ChevronDown className="ml-0.5 size-3.5 shrink-0" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="right" className="w-56">
@@ -131,7 +146,12 @@ export const StaffFilterBar: React.FC<StaffFilterBarProps> = ({
               <DropdownMenuItem
                 key={String(option.value)}
                 onClick={() => onRoleChange(option.value)}
-                className="cursor-pointer text-sm"
+                aria-pressed={option.value === selectedRole}
+                icon={option.value === selectedRole ? <Check aria-hidden="true" /> : undefined}
+                className={cn(
+                  "cursor-pointer focus-visible:ring-2 focus-visible:ring-ring",
+                  option.value === selectedRole && selectedFilterOption,
+                )}
               >
                 {option.label}
               </DropdownMenuItem>

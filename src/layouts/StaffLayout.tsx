@@ -177,9 +177,10 @@ function StaffLayoutInner() {
         />
       </div>
 
-      <main className="flex min-w-0 flex-1 flex-col overflow-x-hidden pb-[calc(4rem_+_env(safe-area-inset-bottom))] md:pb-0">
+      {/* Clip horizontal overflow while keeping the document as the scroll container for sticky headers. */}
+      <main className="flex min-w-0 flex-1 flex-col overflow-x-clip pb-[calc(4rem_+_env(safe-area-inset-bottom))] md:pb-0">
         {/* Mobile: header dạng app. Ẩn từ md trở lên vì đã có Sidebar/Rail. */}
-        <div className="md:hidden">
+        <div className="sticky top-0 z-30 shrink-0 md:hidden">
           <MobileHeader
             variant={isSubScreen ? "back" : "app"}
             title={headerTitle}

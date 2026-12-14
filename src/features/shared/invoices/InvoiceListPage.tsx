@@ -1,428 +1,495 @@
+import { useMemo, useState } from "react"
+import { useQueries } from "@tanstack/react-query"
+import { Link, generatePath, useNavigate, useSearchParams } from "react-router-dom"
+import { ChevronRight } from "lucide-react"
+import { useBranch, useBranchesByRestaurant } from "@/api/branches.api"
+import { getInvoicesByBranch } from "@/api/invoices.api"
+import { PageHeader } from "@/components/layout/PageHeader"
+import { Badge } from "@/components/ui/badge"
+import { Button, buttonVariants } from "@/components/ui/button"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { ListPagination } from "@/components/common/ListPagination"
 import { useListPagination } from "@/hooks/use-list-pagination"
-import * as React from "react"
-import { useNavigate, useSearchParams, generatePath } from "react-router-dom"
-import { FileText, ChevronRight, ReceiptText } from "lucide-react"
-import { useInvoicesByBranch } from "@/api/invoices.api"
-import { useBranchesByRestaurant } from "@/api/branches.api"
-import { useAuthStore } from "@/stores/auth.store"
-import { StatusBadge } from "@/components/common/StatusBadge"
 import { CASHIER_PATHS } from "@/app/router/paths/cashier.paths"
 import { BRANCH_MANAGER_PATHS } from "@/app/router/paths/branch-manager.paths"
 import { RESTAURANT_ADMIN_PATHS } from "@/app/router/paths/restaurant-admin.paths"
 import { APP_ROLE } from "@/config/roles"
 import { vietnamTodayKey } from "@/lib/calendar-range"
+import { qk } from "@/lib/query-keys"
+import { useAuthStore } from "@/stores/auth.store"
+import { INVOICE_STATUS_LABEL } from "@/types/enums"
 import type { InvoiceListItem } from "@/types/models"
 import { InvoiceFilterBar } from "./InvoiceFilterBar"
 import { InvoiceFilterSelect } from "./InvoiceFilterSelect"
 import {
+  EMPTY_ADVANCED_FILTERS,
   filterInvoices,
   formatInvoiceDateTime,
   getInvoiceLocations,
+  invoiceDayLabel,
+  invoiceTimestamp,
   paymentStatus,
   readInvoiceFilters,
-  sortInvoicesByCreatedAt,
+  sortInvoices,
   writeInvoiceFilters,
   type InvoiceFiltersValue,
   type PaymentFilter,
 } from "./invoice-filters"
 
-const formatVnd = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`
+const ALL_BRANCHES = "all"
+const formatCount = (value: number) => value.toLocaleString("vi-VN")
+const formatVnd = (value: number) => `${formatCount(Math.round(value))}đ`
+const sortOptions = [
+  { value: "newest", label: "Mới nhất trước" },
+  { value: "oldest", label: "Cũ nhất trước" },
+]
+const badgeVariants = {
+  PAID: "success",
+  PENDING: "warning",
+  CANCELLED: "secondary",
+  REFUNDED: "secondary",
+} as const
 
-/**
- * Tra cứu hóa đơn theo chi nhánh. Quản trị nhà hàng chọn trong các chi nhánh của nhà hàng mình.
- * API: GET /invoices/branch/{branchId}
- * Giữ bộ lọc trong URL để có thể quay lại từ trang chi tiết.
- */
 export default function InvoiceListPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const role = useAuthStore((s) => s.role)
-  const activeBranchId = useAuthStore((s) => s.branchId)
-  const restaurantId = useAuthStore((s) => s.account?.restaurantId)
+  const role = useAuthStore((state) => state.role)
+  const activeBranchId = useAuthStore((state) => state.branchId)
+  const restaurantId = useAuthStore((state) => state.account?.restaurantId)
   const isRestaurantAdmin = role === APP_ROLE.RESTAURANT_ADMIN
-  const {
-    data: branches = [],
-    isLoading: branchesLoading,
-    isError: branchesError,
-    refetch: refetchBranches,
-  } = useBranchesByRestaurant(isRestaurantAdmin ? (restaurantId ?? undefined) : undefined)
-  const requestedBranch = branches.find(
-    (branch) => String(branch.id) === searchParams.get("chi-nhanh"),
+  const branchDirectory = useBranchesByRestaurant(
+    isRestaurantAdmin ? (restaurantId ?? undefined) : undefined,
   )
-  const activeBranch = branches.find((branch) => branch.id === activeBranchId)
-  const branchId = isRestaurantAdmin
-    ? (requestedBranch ?? activeBranch ?? branches[0])?.id
-    : activeBranchId
-
-  const [today] = React.useState(vietnamTodayKey)
-  const filters = React.useMemo(
-    () => readInvoiceFilters(searchParams, today),
-    [searchParams, today],
+  const branches = branchDirectory.data ?? []
+  const assignedBranch = useBranch(isRestaurantAdmin ? undefined : (activeBranchId ?? undefined))
+  const requestedBranch = searchParams.get("chi-nhanh")
+  const allBranches = isRestaurantAdmin && requestedBranch === ALL_BRANCHES
+  const selectedBranch =
+    branches.find((branch) => String(branch.id) === requestedBranch) ??
+    branches.find((branch) => branch.id === activeBranchId) ??
+    branches[0]
+  const branchName = isRestaurantAdmin
+    ? selectedBranch?.name
+    : (assignedBranch.data?.name ?? (activeBranchId ? `Chi nhánh #${activeBranchId}` : "Chưa gán"))
+  const branchId = isRestaurantAdmin ? selectedBranch?.id : activeBranchId
+  const branchValue = allBranches ? ALL_BRANCHES : String(branchId ?? "none")
+  const scopes = allBranches ? branches : branchId ? [{ id: branchId, name: branchName }] : []
+  const invoiceQueries = useQueries({
+    queries: scopes.map(({ id }) => ({
+      queryKey: qk.invoices.byBranch(id),
+      queryFn: () => getInvoicesByBranch(id),
+    })),
+  })
+  const loading =
+    (isRestaurantAdmin && branchDirectory.isLoading) ||
+    invoiceQueries.some((query) => query.isLoading)
+  const error =
+    (isRestaurantAdmin && branchDirectory.isError) || invoiceQueries.some((query) => query.isError)
+  const unavailable = !loading && !error && scopes.length === 0
+  const invoices = invoiceQueries.flatMap((query, index) =>
+    (query.data ?? []).map((invoice) => ({
+      ...invoice,
+      branchName: scopes[index].name ?? invoice.branchName,
+    })),
   )
-  const {
-    data: invoices = [],
-    isLoading,
-    isError,
-    refetch,
-  } = useInvoicesByBranch(branchId ?? undefined)
 
-  function updateFilters(next: InvoiceFiltersValue) {
-    setSearchParams(writeInvoiceFilters(searchParams, next), { replace: true })
-  }
-
-  const matchingInvoices = filterInvoices(invoices, filters)
+  const [today] = useState(vietnamTodayKey)
+  const [resetVersion, setResetVersion] = useState(0)
+  const filters = useMemo(() => readInvoiceFilters(searchParams, today), [searchParams, today])
+  const oldestFirst = searchParams.get("sort") === "oldest"
+  const locations = getInvoiceLocations(invoices)
+  const matching = filterInvoices(invoices, filters)
   const counts: Record<PaymentFilter, number> = {
-    ALL: matchingInvoices.length,
+    ALL: matching.length,
     PENDING: 0,
     PAID: 0,
     CANCELLED: 0,
     REFUNDED: 0,
   }
-  for (const invoice of matchingInvoices) counts[paymentStatus(invoice.status)] += 1
+  for (const invoice of matching) counts[paymentStatus(invoice.status)] += 1
 
-  const filtered =
+  const filtered = sortInvoices(
     filters.status === "ALL"
-      ? matchingInvoices
-      : matchingInvoices.filter((invoice) => paymentStatus(invoice.status) === filters.status)
-  const dateOrder = searchParams.get("thu-tu") === "cu-nhat" ? "oldest" : "newest"
-  const sortedInvoices = sortInvoicesByCreatedAt(filtered, dateOrder)
-  const { pageItems, pager } = useListPagination(
-    sortedInvoices,
-    JSON.stringify([branchId, filters, dateOrder]),
+      ? matching
+      : matching.filter((invoice) => paymentStatus(invoice.status) === filters.status),
+    oldestFirst,
   )
-  const locations = getInvoiceLocations(invoices)
-  const totalPaid = filtered
-    .filter((invoice) => paymentStatus(invoice.status) === "PAID")
-    .reduce((total, invoice) => total + (Number(invoice.grandTotal) || 0), 0)
-  const hasActiveFilter =
-    filters.status !== "ALL" ||
-    !!filters.search ||
-    !!filters.range ||
-    filters.advanced.issuance !== "all" ||
-    !!filters.advanced.area ||
-    !!filters.advanced.table ||
-    !!filters.advanced.min ||
-    !!filters.advanced.max
-
-  function handleRowClick(inv: InvoiceListItem) {
-    const detailPath = isRestaurantAdmin
-      ? RESTAURANT_ADMIN_PATHS.INVOICE_DETAILS
-      : role === APP_ROLE.CASHIER
-        ? CASHIER_PATHS.E_INVOICE
-        : BRANCH_MANAGER_PATHS.E_INVOICE
-    navigate(generatePath(detailPath, { invoiceId: String(inv.id) }))
+  const { pageItems, pager } = useListPagination(
+    filtered,
+    JSON.stringify([branchValue, oldestFirst, filters]),
+  )
+  const paid = filtered.filter((invoice) => paymentStatus(invoice.status) === "PAID")
+  const totalPaid = paid.reduce((total, invoice) => total + (Number(invoice.grandTotal) || 0), 0)
+  const pending = filtered.filter((invoice) => paymentStatus(invoice.status) === "PENDING").length
+  const perDay = new Map<string, number>()
+  for (const invoice of filtered) {
+    const day = invoiceTimestamp(invoice.createdAt)?.day ?? ""
+    perDay.set(day, (perDay.get(day) ?? 0) + 1)
+  }
+  const pageGroups = new Map<string, InvoiceListItem[]>()
+  for (const invoice of pageItems) {
+    const day = invoiceTimestamp(invoice.createdAt)?.day ?? ""
+    const group = pageGroups.get(day) ?? []
+    group.push(invoice)
+    pageGroups.set(day, group)
   }
 
-  if (isRestaurantAdmin && (branchesLoading || branchesError)) {
-    return (
-      <div className="p-6 text-center text-sm text-text-secondary">
-        {branchesLoading ? (
-          <p role="status">Đang tải chi nhánh…</p>
-        ) : (
-          <div role="alert">
-            <p>Không thể tải danh sách chi nhánh.</p>
-            <button
-              type="button"
-              onClick={() => void refetchBranches()}
-              className="mt-2 font-semibold text-brand-primary underline"
-            >
-              Thử lại
-            </button>
-          </div>
-        )}
-      </div>
-    )
+  const detailRoute = isRestaurantAdmin
+    ? RESTAURANT_ADMIN_PATHS.INVOICE_DETAILS
+    : role === APP_ROLE.CASHIER
+      ? CASHIER_PATHS.E_INVOICE
+      : BRANCH_MANAGER_PATHS.E_INVOICE
+
+  function updateFilters(next: InvoiceFiltersValue) {
+    const params = writeInvoiceFilters(searchParams, next)
+    if (isRestaurantAdmin && (allBranches || branchId)) params.set("chi-nhanh", branchValue)
+    setSearchParams(params, { replace: true, flushSync: true })
   }
 
-  if (!branchId) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center p-6">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <span className="flex size-14 items-center justify-center rounded-full bg-surface-muted">
-            <ReceiptText className="size-7 text-text-tertiary" />
-          </span>
-          <p className="text-sm font-semibold text-text-primary">
-            {isRestaurantAdmin ? "Chưa có chi nhánh để tra cứu" : "Chưa chọn chi nhánh"}
-          </p>
-          <p className="text-xs text-text-tertiary">
-            {isRestaurantAdmin
-              ? "Hóa đơn được tra cứu theo từng chi nhánh của nhà hàng."
-              : "Vui lòng chọn chi nhánh để xem danh sách hóa đơn."}
-          </p>
-        </div>
-      </div>
-    )
+  function changeBranch(nextBranch: string) {
+    const next = writeInvoiceFilters(searchParams, {
+      ...filters,
+      advanced: { ...filters.advanced, area: "", table: "" },
+    })
+    next.set("chi-nhanh", nextBranch)
+    setSearchParams(next, { replace: true, flushSync: true })
   }
+
+  function clearFilters() {
+    const next = writeInvoiceFilters(searchParams, {
+      range: null,
+      advanced: EMPTY_ADVANCED_FILTERS,
+      search: "",
+      status: "ALL",
+    })
+    if (isRestaurantAdmin) next.set("chi-nhanh", ALL_BRANCHES)
+    setResetVersion((version) => version + 1)
+    setSearchParams(next, { replace: true, flushSync: true })
+  }
+
+  function retry() {
+    if (isRestaurantAdmin && branchDirectory.isError) void branchDirectory.refetch()
+    for (const query of invoiceQueries) {
+      if (query.isError) void query.refetch()
+    }
+  }
+
+  const statsUnavailable = loading || error || unavailable
+  const branchOptions = isRestaurantAdmin
+    ? [
+        { value: ALL_BRANCHES, label: "Tất cả chi nhánh" },
+        ...branches.map(({ id, name }) => ({ value: String(id), label: name })),
+        ...(!branchId && !allBranches
+          ? [
+              {
+                value: "none",
+                label: branchDirectory.isLoading ? "Đang tải…" : "Chưa có chi nhánh",
+              },
+            ]
+          : []),
+      ]
+    : [{ value: branchValue, label: branchName ?? "Chưa gán" }]
+
+  const headerActions = (
+    <>
+      <InvoiceFilterSelect
+        label="Chi nhánh"
+        value={branchValue}
+        options={branchOptions}
+        disabled={!isRestaurantAdmin || branches.length === 0}
+        onChange={changeBranch}
+        className="sm:max-w-64"
+      />
+      <InvoiceFilterSelect
+        label="Sắp xếp"
+        value={oldestFirst ? "oldest" : "newest"}
+        options={sortOptions}
+        onChange={(value) => {
+          const next = writeInvoiceFilters(searchParams, filters)
+          if (isRestaurantAdmin && (allBranches || branchId)) next.set("chi-nhanh", branchValue)
+          next.set("sort", value)
+          setSearchParams(next, { replace: true, flushSync: true })
+        }}
+      />
+      <Button
+        variant="outline"
+        className="h-11 rounded-xl"
+        disabled={statsUnavailable || filtered.length === 0}
+        onClick={() => exportInvoices(filtered, allBranches)}
+      >
+        Xuất báo cáo
+      </Button>
+    </>
+  )
 
   return (
-    <div className="flex flex-col min-h-screen bg-surface-page">
-      {/* HEADER desktop */}
-      <div className="hidden border-b border-border-default bg-surface-card px-6 py-5 sm:px-8 md:flex md:items-end md:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-text-primary">Hóa đơn</h1>
-          <p className="mt-0.5 text-sm text-text-tertiary">
-            {isLoading
-              ? "Đang tải..."
-              : `${filtered.length} hóa đơn · Tổng đã thu: ${formatVnd(totalPaid)}`}
-          </p>
-        </div>
+    <div className="min-w-0 bg-surface-page">
+      <PageHeader
+        title="Hóa đơn"
+        subtitle={
+          isRestaurantAdmin
+            ? "Xem hóa đơn theo từng chi nhánh hoặc gộp tất cả chi nhánh."
+            : undefined
+        }
+        actions={headerActions}
+      />
+      <div className="grid min-w-0 grid-cols-1 gap-2 border-b border-border-default bg-surface-card px-4 py-3 sm:flex sm:flex-wrap md:hidden">
+        {headerActions}
       </div>
 
-      <div className="flex-1 p-4 sm:p-6 space-y-4">
-        <InvoiceFilterBar
-          key={branchId}
-          filters={filters}
-          counts={isLoading || isError ? undefined : counts}
-          today={today}
-          locations={locations}
-          onChange={updateFilters}
-          listControls={
-            <div className="flex flex-wrap gap-3">
-              {isRestaurantAdmin && (
-                <div className="w-full sm:max-w-sm">
-                  <InvoiceFilterSelect
-                    label="Chi nhánh"
-                    value={String(branchId)}
-                    options={branches.map((branch) => ({
-                      value: String(branch.id),
-                      label: branch.name,
-                    }))}
-                    onChange={(nextBranchId) => {
-                      const next = writeInvoiceFilters(searchParams, {
-                        ...filters,
-                        advanced: { ...filters.advanced, area: "", table: "" },
-                      })
-                      next.set("chi-nhanh", nextBranchId)
-                      setSearchParams(next, { replace: true })
-                    }}
-                  />
-                </div>
-              )}
-              <div className="w-full sm:max-w-56">
-                <InvoiceFilterSelect
-                  label="Sắp xếp theo ngày tạo"
-                  value={dateOrder}
-                  options={[
-                    { value: "newest", label: "Mới nhất trước" },
-                    { value: "oldest", label: "Cũ nhất trước" },
-                  ]}
-                  onChange={(value) => {
-                    const next = new URLSearchParams(searchParams)
-                    if (value === "oldest") next.set("thu-tu", "cu-nhat")
-                    else next.delete("thu-tu")
-                    setSearchParams(next, { replace: true })
-                  }}
+      <div className="min-w-0 space-y-5 p-4 md:p-6 lg:p-8">
+        <section aria-label="Tóm tắt hóa đơn" className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-1 rounded-card border border-border-default bg-surface-card p-4 sm:p-5">
+            <h2 className="text-text-secondary">Tổng đã thu</h2>
+            <p className="text-2xl font-bold tabular-nums text-text-primary">
+              {statsUnavailable ? "—" : formatVnd(totalPaid)}
+            </p>
+            <p className="text-sm text-text-secondary">
+              {statsUnavailable
+                ? "Hóa đơn đã thanh toán"
+                : `${formatCount(paid.length)} hóa đơn đã thanh toán`}
+            </p>
+          </div>
+          <div className="space-y-1 rounded-card border border-border-default bg-surface-card p-4 sm:p-5">
+            <h2 className="text-text-secondary">Trung bình mỗi hóa đơn</h2>
+            <p className="text-2xl font-bold tabular-nums text-text-primary">
+              {statsUnavailable || !paid.length ? "—" : formatVnd(totalPaid / paid.length)}
+            </p>
+            <p className="text-sm text-text-secondary">Tính trên hóa đơn đã thanh toán</p>
+          </div>
+          <button
+            type="button"
+            disabled={statsUnavailable}
+            className="space-y-1 rounded-card border border-status-warning/40 bg-status-warning-subtle p-4 text-left text-text-primary focus-visible:outline-2 focus-visible:outline-ring enabled:hover:border-status-warning sm:p-5"
+            onClick={() => updateFilters({ ...filters, status: "PENDING" })}
+          >
+            <span className="block">Cần xử lý</span>
+            <span className="block text-2xl font-bold tabular-nums">
+              {statsUnavailable ? "— chờ thanh toán" : `${formatCount(pending)} chờ thanh toán`}
+            </span>
+            <span className="block text-sm text-text-secondary">Xem hóa đơn chờ thanh toán</span>
+          </button>
+        </section>
+
+        <section
+          aria-label="Danh sách hóa đơn"
+          className="min-w-0 rounded-card border border-border-default bg-surface-card"
+        >
+          <InvoiceFilterBar
+            key={`${branchValue}:${resetVersion}`}
+            filters={filters}
+            counts={statsUnavailable ? undefined : counts}
+            today={today}
+            locations={locations}
+            branchFilter={
+              isRestaurantAdmin && !allBranches && branchName
+                ? {
+                    label: `Chi nhánh: ${branchName}`,
+                    remove: () => changeBranch(ALL_BRANCHES),
+                  }
+                : undefined
+            }
+            onChange={updateFilters}
+            onReset={clearFilters}
+          />
+
+          {loading ? (
+            <div role="status" className="space-y-3 border-t border-border-default p-5">
+              <span className="sr-only">Đang tải hóa đơn…</span>
+              {Array.from({ length: 5 }, (_, index) => (
+                <div
+                  key={index}
+                  aria-hidden="true"
+                  className="h-11 rounded-lg bg-surface-muted motion-safe:animate-pulse"
                 />
-              </div>
+              ))}
             </div>
-          }
-        />
-
-        {/* BẢNG DESKTOP */}
-        <div className="hidden md:block min-w-0 max-w-full overflow-x-auto rounded-card border border-border-default bg-surface-card shadow-xs">
-          <table className="w-full text-sm">
-            <thead className="border-b border-border-default bg-surface-muted/40">
-              <tr>
-                <th className="py-3 pl-5 text-left text-xs font-semibold text-text-tertiary tracking-wide uppercase">
-                  Số hóa đơn
-                </th>
-                <th className="py-3 px-4 text-left text-xs font-semibold text-text-tertiary tracking-wide uppercase">
-                  Bàn
-                </th>
-                <th className="py-3 px-4 text-left text-xs font-semibold text-text-tertiary tracking-wide uppercase">
-                  Thời gian
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">
-                  Nhân viên bán
-                </th>
-                <th className="py-3 px-4 text-right text-xs font-semibold text-text-tertiary tracking-wide uppercase">
-                  Tổng tiền
-                </th>
-                <th className="py-3 pl-4 pr-5 text-left text-xs font-semibold text-text-tertiary tracking-wide uppercase">
-                  Thanh toán / HĐĐT
-                </th>
-                <th className="w-8" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border-default/60">
-              {isLoading ? (
-                <tr>
-                  <td colSpan={7} className="py-16 text-center text-sm text-text-tertiary">
-                    <div className="flex flex-col items-center gap-2">
-                      <div className="size-8 animate-spin rounded-full border-4 border-gray-200 border-t-brand-primary" />
-                      <span>Đang tải hóa đơn...</span>
-                    </div>
-                  </td>
-                </tr>
-              ) : isError ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-status-danger">
-                    <InvoiceListError onRetry={() => void refetch()} />
-                  </td>
-                </tr>
-              ) : filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-14 text-center">
-                    <EmptyRow hasFilter={hasActiveFilter} />
-                  </td>
-                </tr>
-              ) : (
-                pageItems.map((inv) => (
-                  <tr
-                    key={inv.id}
-                    onClick={() => handleRowClick(inv)}
-                    className="cursor-pointer hover:bg-surface-muted/50 transition-colors group"
-                  >
-                    <td className="py-3.5 pl-5">
-                      <button
-                        type="button"
-                        className="font-mono font-bold text-brand-primary hover:underline"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          handleRowClick(inv)
-                        }}
-                      >
-                        {inv.invoiceNumber ?? `#${inv.id}`}
-                      </button>
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-text-primary">
-                      {inv.tableName ?? "—"}
-                    </td>
-                    <td className="py-3.5 px-4 text-text-secondary">
-                      {formatInvoiceDateTime(inv.createdAt)}
-                    </td>
-                    <td className="px-4 py-3.5 text-text-secondary [overflow-wrap:anywhere]">
-                      {inv.issuerName?.trim() || "—"}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-bold text-text-primary">
-                      {formatVnd(inv.grandTotal)}
-                    </td>
-                    <td className="py-3.5 pl-4 pr-5">
-                      <InvoiceListStatuses status={inv.status} />
-                    </td>
-                    <td className="py-3.5 pr-3 text-text-tertiary group-hover:text-text-secondary transition-colors">
-                      <ChevronRight className="size-4" />
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-          {!isLoading && !isError && filtered.length > 0 && (
-            <div className="border-t border-border-default/60 bg-surface-muted/20 px-5 py-3 text-xs text-text-tertiary">
-              {filtered.length} hóa đơn{hasActiveFilter ? " (đã lọc)" : ""}
-              {" · "}
-              Tổng đã thu:{" "}
-              <span className="font-bold text-brand-primary">{formatVnd(totalPaid)}</span>
-            </div>
-          )}
-        </div>
-
-        {/* DANH SÁCH THẺ MOBILE */}
-        <div className="flex flex-col gap-2.5 md:hidden">
-          {isLoading ? (
-            <div className="flex justify-center py-16">
-              <div className="size-8 animate-spin rounded-full border-4 border-gray-200 border-t-brand-primary" />
-            </div>
-          ) : isError ? (
-            <div className="py-8 text-center">
-              <InvoiceListError onRetry={() => void refetch()} />
+          ) : error ? (
+            <div role="alert" className="space-y-3 border-t border-border-default p-8 text-center">
+              <p className="text-sm text-text-primary">
+                {branchDirectory.isError
+                  ? "Không thể tải danh sách chi nhánh."
+                  : "Không thể tải danh sách hóa đơn."}
+              </p>
+              <Button variant="outline" className="h-11" onClick={retry}>
+                Thử lại
+              </Button>
             </div>
           ) : filtered.length === 0 ? (
-            <div className="rounded-card border border-border-default bg-surface-card py-14">
-              <EmptyRow hasFilter={hasActiveFilter} />
+            <div className="space-y-3 border-t border-border-default p-8 text-center">
+              <p className="text-sm text-text-primary">
+                {unavailable ? "Chưa có chi nhánh để tra cứu" : "Không có kết quả phù hợp"}
+              </p>
+              {!unavailable && (
+                <Button variant="outline" className="h-11" onClick={clearFilters}>
+                  Xóa bộ lọc
+                </Button>
+              )}
             </div>
           ) : (
-            pageItems.map((inv) => (
-              <button
-                key={inv.id}
-                type="button"
-                onClick={() => handleRowClick(inv)}
-                className="w-full rounded-card border border-border-default bg-surface-card px-4 py-3.5 text-left shadow-xs hover:border-border-strong transition-colors cursor-pointer"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <span className="font-mono font-bold text-brand-primary">
-                      {inv.invoiceNumber ?? `#${inv.id}`}
-                    </span>
-                    <p className="mt-0.5 text-xs text-text-secondary truncate">
-                      {inv.tableName ?? "—"}
-                      {inv.createdAt ? ` · ${formatInvoiceDateTime(inv.createdAt)}` : ""}
-                    </p>
-                    {inv.issuerName?.trim() && (
-                      <p className="mt-1 text-xs text-text-secondary [overflow-wrap:anywhere]">
-                        Nhân viên bán: {inv.issuerName.trim()}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    <span className="text-sm font-bold text-text-primary">
-                      {formatVnd(inv.grandTotal)}
-                    </span>
-                    <InvoiceListStatuses status={inv.status} />
-                  </div>
-                </div>
-              </button>
-            ))
+            <Table aria-label="Hóa đơn" className="min-w-185">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead scope="col">Số hóa đơn</TableHead>
+                  {allBranches && <TableHead scope="col">Chi nhánh</TableHead>}
+                  <TableHead scope="col">Bàn</TableHead>
+                  <TableHead scope="col">Nhân viên</TableHead>
+                  <TableHead scope="col" className="text-right">
+                    Tổng tiền
+                  </TableHead>
+                  <TableHead scope="col">Thanh toán</TableHead>
+                  <TableHead scope="col">HĐĐT</TableHead>
+                  <TableHead scope="col" className="w-14">
+                    <span className="sr-only">Chi tiết</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              {Array.from(pageGroups, ([day, rows]) => (
+                <TableBody key={day}>
+                  <TableRow className="bg-surface-muted/50 hover:bg-surface-muted/50">
+                    <th
+                      scope="rowgroup"
+                      colSpan={allBranches ? 8 : 7}
+                      className="px-3 py-2 text-left text-sm font-semibold text-text-primary sm:px-4"
+                    >
+                      {invoiceDayLabel(day)}{" "}
+                      <span className="font-normal text-text-secondary">
+                        · {formatCount(perDay.get(day) ?? 0)} hóa đơn
+                      </span>
+                    </th>
+                  </TableRow>
+                  {rows.map((invoice) => {
+                    const href = generatePath(detailRoute, { invoiceId: String(invoice.id) })
+                    const code = invoice.invoiceNumber ?? `#${invoice.id}`
+                    const payment = paymentStatus(invoice.status)
+                    return (
+                      <TableRow
+                        key={invoice.id}
+                        className="cursor-pointer"
+                        onClick={(event) => {
+                          if (
+                            event.button === 0 &&
+                            !event.defaultPrevented &&
+                            !(event.target as Element).closest("a")
+                          )
+                            navigate(href)
+                        }}
+                      >
+                        <TableCell className="py-0">
+                          <Link
+                            to={href}
+                            className="inline-flex min-h-11 items-center font-mono text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                          >
+                            {code}
+                          </Link>
+                        </TableCell>
+                        {allBranches && <TableCell>{invoice.branchName || "—"}</TableCell>}
+                        <TableCell className="font-semibold">{invoice.tableName || "—"}</TableCell>
+                        <TableCell className="text-text-secondary">
+                          {invoice.issuerName?.trim() || "Chưa gán"}
+                        </TableCell>
+                        <TableCell className="text-right font-bold">
+                          {formatVnd(invoice.grandTotal)}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={badgeVariants[payment]}
+                            dot
+                            className={
+                              payment === "REFUNDED"
+                                ? "bg-border-default text-text-primary"
+                                : undefined
+                            }
+                          >
+                            {INVOICE_STATUS_LABEL[payment]}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {invoice.status === "ISSUED" ? (
+                            <Badge variant="info" dot>
+                              Đã phát hành
+                            </Badge>
+                          ) : (
+                            "—"
+                          )}
+                        </TableCell>
+                        <TableCell className="px-1 py-0 sm:px-2">
+                          <Link
+                            to={href}
+                            aria-label={`Xem chi tiết hóa đơn ${code}`}
+                            className={buttonVariants({ variant: "ghost", size: "icon" })}
+                          >
+                            <ChevronRight aria-hidden="true" />
+                          </Link>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              ))}
+            </Table>
           )}
-          {!isLoading && !isError && filtered.length > 0 && (
-            <p className="text-center text-xs text-text-tertiary pt-1">
-              {filtered.length} hóa đơn ·{" "}
-              <span className="font-bold text-brand-primary">{formatVnd(totalPaid)}</span> đã thu
-            </p>
+
+          {!statsUnavailable && (
+            <ListPagination
+              {...pager}
+              summary={`Hiển thị ${formatCount(pageItems.length)} / ${formatCount(pager.total)} hóa đơn`}
+              className="m-0 rounded-none border-x-0 border-b-0"
+              buttonClassName="size-11"
+            />
           )}
-        </div>
-        {!isLoading && !isError && <ListPagination {...pager} />}
+        </section>
       </div>
     </div>
   )
 }
 
-function EmptyRow({ hasFilter }: { hasFilter: boolean }) {
-  return (
-    <div className="flex flex-col items-center gap-3">
-      <span className="flex size-12 items-center justify-center rounded-full bg-surface-muted">
-        <FileText className="size-6 text-text-tertiary" />
-      </span>
-      <div className="text-center">
-        <p className="text-sm font-semibold text-text-primary">
-          {hasFilter ? "Không có kết quả phù hợp" : "Chưa có hóa đơn"}
-        </p>
-        <p className="mt-1 text-xs text-text-tertiary">
-          {hasFilter
-            ? "Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm."
-            : "Hóa đơn sẽ xuất hiện sau khi thu ngân chốt bàn."}
-        </p>
-      </div>
-    </div>
-  )
-}
+function exportInvoices(invoices: InvoiceListItem[], includeBranch: boolean) {
+  const header = [
+    "Số hóa đơn",
+    ...(includeBranch ? ["Chi nhánh"] : []),
+    "Bàn",
+    "Thời gian",
+    "Nhân viên",
+    "Tổng tiền (VND)",
+    "Thanh toán",
+    "HĐĐT",
+  ]
+  const rows = invoices.map((invoice) => [
+    invoice.invoiceNumber ?? `#${invoice.id}`,
+    ...(includeBranch ? [invoice.branchName ?? ""] : []),
+    invoice.tableName ?? "",
+    formatInvoiceDateTime(invoice.createdAt),
+    invoice.issuerName?.trim() || "Chưa gán",
+    invoice.grandTotal,
+    INVOICE_STATUS_LABEL[paymentStatus(invoice.status)],
+    invoice.status === "ISSUED" ? "Đã phát hành" : "",
+  ])
+  const csv = [header, ...rows]
+    .map((row) =>
+      row
+        .map((cell) => {
+          const safe =
+            typeof cell === "string" && /^[\s\uFEFF]*[=+\-@\t\r\n]/.test(cell)
+              ? `'${cell}`
+              : String(cell)
+          return `"${safe.replaceAll('"', '""')}"`
+        })
+        .join(","),
+    )
+    .join("\r\n")
 
-function InvoiceListStatuses({ status }: { status: InvoiceListItem["status"] }) {
-  return (
-    <div className="flex flex-wrap justify-end gap-1.5 md:justify-start">
-      <StatusBadge type="invoice" status={paymentStatus(status)} />
-      {status === "ISSUED" && (
-        <span className="whitespace-nowrap rounded-full bg-surface-muted px-2 py-1 text-xs text-text-secondary">
-          Đã phát hành HĐĐT
-        </span>
-      )}
-    </div>
-  )
-}
-
-function InvoiceListError({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div role="alert" className="space-y-2 text-sm">
-      <p className="text-status-danger">Không thể tải danh sách hóa đơn.</p>
-      <button
-        type="button"
-        className="font-semibold text-brand-primary underline"
-        onClick={onRetry}
-      >
-        Thử lại
-      </button>
-    </div>
-  )
+  const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }))
+  const link = document.createElement("a")
+  link.href = url
+  link.download = `hoa-don-${vietnamTodayKey()}.csv`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

@@ -1,4 +1,3 @@
-import { useId } from "react"
 import {
   Select,
   SelectContent,
@@ -6,42 +5,46 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { cn } from "@/lib/utils"
 
 export function InvoiceFilterSelect({
   label,
   value,
   options,
   onChange,
+  disabled,
+  className,
 }: {
   label: string
   value: string
   options: { value: string; label: string }[]
-  onChange: (value: string) => void
+  onChange?: (value: string) => void
+  disabled?: boolean
+  className?: string
 }) {
-  const id = useId()
   return (
-    <div className="min-w-0 space-y-1.5">
-      <label id={id} className="block text-sm font-semibold">
-        {label}
-      </label>
-      <Select value={value} onValueChange={onChange}>
+    <div className={cn("min-w-0", className)}>
+      <Select value={value} onValueChange={onChange} disabled={disabled}>
         <SelectTrigger
-          aria-labelledby={id}
-          className="w-full rounded-xl border-border-default data-[size=default]:h-10"
+          aria-label={label}
+          className="w-full rounded-xl border-border-default bg-surface-card data-[size=default]:h-11 disabled:opacity-100"
         >
-          <SelectValue />
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-text-secondary">{label}</span>
+            <SelectValue />
+          </span>
         </SelectTrigger>
         <SelectContent
+          position="popper"
           side="bottom"
           align="start"
-          avoidCollisions={false}
-          className="max-h-44 w-(--radix-select-trigger-width) min-w-0 overscroll-contain"
+          className="w-max min-w-(--radix-select-trigger-width) max-w-[calc(100vw-1rem)] overscroll-contain"
         >
           {options.map((option) => (
             <SelectItem
               key={option.value}
               value={option.value}
-              className="whitespace-normal break-words"
+              className="min-h-11 whitespace-normal break-words"
             >
               {option.label}
             </SelectItem>

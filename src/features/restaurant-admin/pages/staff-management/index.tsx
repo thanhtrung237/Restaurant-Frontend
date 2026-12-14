@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom"
 import { Plus } from "lucide-react"
 import { FAB } from "@/components/common/FAB"
 import { FAB_POSITION_CLASS } from "@/components/layout/StickyActionBar"
+import { ListPagination } from "@/components/common/ListPagination"
+import { useListPagination } from "@/hooks/use-list-pagination"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { useToast } from "@/hooks/use-toast"
 import { ApiError, getErrorMessage } from "@/lib/http"
@@ -121,6 +123,11 @@ export default function StaffManagementPage() {
       return true
     })
   }, [allRows, searchTerm, statusFilter, selectedBranch, selectedRole])
+
+  const { pageItems, pager } = useListPagination(
+    filteredStaff,
+    JSON.stringify([restaurantId, searchTerm, statusFilter, selectedBranch, selectedRole]),
+  )
 
   /**
    * Vì sao KHÔNG cho vô hiệu hoá tài khoản này (null = cho phép).
@@ -345,8 +352,8 @@ export default function StaffManagementPage() {
           />
 
           <StaffTable
-            staffMembers={filteredStaff}
-            totalStaff={accountsQuery.data?.length}
+            staffMembers={pageItems}
+            totalStaff={pager.totalPages === 1 ? accountsQuery.data?.length : undefined}
             isLoading={accountsQuery.isLoading}
             onEdit={handleEditStaff}
             onAssignRole={handleEditStaff}
@@ -354,6 +361,9 @@ export default function StaffManagementPage() {
             onResetPassword={setResetPasswordFor}
             disableReasonOf={disableReasonOf}
           />
+          {!accountsQuery.isLoading && !accountsQuery.isError && (
+            <ListPagination {...pager} label="Phân trang nhân viên" buttonClassName="size-11" />
+          )}
         </div>
       </div>
 

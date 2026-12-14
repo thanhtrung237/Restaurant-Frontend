@@ -289,3 +289,63 @@ test("branch manager manages employee roles and account access", async ({ page }
   await expect(remove).toBeHidden()
   await expect(change).toBeHidden()
 })
+
+for (const role of ["RESTAURANT_ADMIN", "BRANCH_MANAGER"] as const) {
+  test("paginates employees and resets on search for " + role, async ({ page }) => {
+    const isAdmin = role === "RESTAURANT_ADMIN"
+    const employees = Array.from({ length: 12 }, (_, index) => ({
+      id: index + 2,
+      fullName: "Nhân viên số " + (index + 1),
+      username: "staff" + (index + 1),
+      employeeCode: "NV" + (index + 1),
+      status: "ACTIVE",
+      roles: [],
+    }))
+    await page.setViewportSize({ width: isAdmin ? 375 : 1280, height: 812 })
+    await page.addInitScript(
+      ({ accountRole, branchId }) => {
+        localStorage.setItem(
+          "pho-viet-auth",
+          JSON.stringify({
+            version: 1,
+            state: {
+              role: accountRole,
+              branchId,
+              assignmentId: 7,
+              account: { id: 1, restaurantId: 1 },
+            },
+          }),
+        )
+      },
+      { accountRole: role, branchId: isAdmin ? null : 10 },
+    )
+    await page.route("**/ws/**", (route) => route.abort())
+    await page.route("**/api/v1/**", (route) => {
+      const path = new URL(route.request().url()).pathname
+      const data =
+        path.endsWith("/accounts/restaurant/1") || path.endsWith("/branches/10/staff")
+          ? employees
+          : path.endsWith("/branches/10")
+            ? { id: 10, restaurantId: 1, name: "Chi nhánh", status: "ACTIVE" }
+            : []
+      return route.fulfill({ json: { data } })
+    })
+    await mockSessionRefresh(page)
+    await page.goto(isAdmin ? "/restaurant-admin/staff" : "/branch-manager/staff")
+
+    const pagination = page.getByRole("navigation", { name: "Phân trang nhân viên" })
+    await expect(pagination).toContainText("Trang 1 / 2")
+    await expect(page.getByText("Nhân viên số 12", { exact: true })).toHaveCount(0)
+    await pagination.getByRole("button", { name: "Trang sau" }).click()
+    await expect(pagination).toContainText("Trang 2 / 2")
+    await expect(
+      page.getByText("Nhân viên số 12", { exact: true }).filter({ visible: true }),
+    ).toBeVisible()
+    await expect(page.getByText("Nhân viên số 1", { exact: true })).toHaveCount(0)
+    await page.getByRole("textbox", { name: /Tìm nhân viên/ }).fill("Nhân viên số 2")
+    await expect(
+      page.getByText("Nhân viên số 2", { exact: true }).filter({ visible: true }),
+    ).toBeVisible()
+    await expect(pagination).toHaveCount(0)
+  })
+}

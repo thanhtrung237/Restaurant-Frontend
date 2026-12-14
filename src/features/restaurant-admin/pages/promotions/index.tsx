@@ -2,7 +2,7 @@ import { ListPagination } from "@/components/common/ListPagination"
 import { useListPagination } from "@/hooks/use-list-pagination"
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { Plus, Filter } from "lucide-react"
+import { Plus } from "lucide-react"
 import { FAB } from "@/components/common/FAB"
 import { FAB_POSITION_CLASS } from "@/components/layout/StickyActionBar"
 import { PageHeader } from "@/components/layout/PageHeader"
@@ -16,6 +16,7 @@ import {
   useDeletePromotion,
 } from "@/api/promotions.api"
 import { useToast } from "@/hooks/use-toast"
+import { cn } from "@/lib/utils"
 import type { Promotion } from "@/types/models"
 import type { PromotionStatus } from "@/types/enums"
 
@@ -150,35 +151,40 @@ export default function PromotionsPage({
       />
 
       <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
-        {/* Tabs lọc theo trạng thái */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-text-tertiary">
-            <Filter className="size-3.5" />
-            Lọc:
-          </span>
-          {FILTER_TABS.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setFilterStatus(tab.key)}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-all ${
-                filterStatus === tab.key
-                  ? "bg-brand-primary text-white shadow-xs"
-                  : "bg-surface-muted text-text-secondary hover:bg-border-default"
-              }`}
-            >
-              {tab.label}
-              <span
-                className={`min-w-[18px] rounded-full px-1 py-0 text-center text-[10px] font-bold ${
-                  filterStatus === tab.key
-                    ? "bg-white/20 text-white"
-                    : "bg-border-default text-text-tertiary"
-                }`}
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Lọc theo trạng thái"
+        >
+          {FILTER_TABS.map((tab) => {
+            const isActive = filterStatus === tab.key
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setFilterStatus(tab.key)}
+                aria-pressed={isActive}
+                className={cn(
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  isActive
+                    ? "border border-brand-primary bg-brand-primary text-text-on-brand shadow-xs hover:border-brand-primary-hover hover:bg-brand-primary-hover"
+                    : "border border-border-default bg-surface-card text-text-secondary hover:bg-surface-muted hover:text-text-primary",
+                )}
               >
-                {counts[tab.key]}
-              </span>
-            </button>
-          ))}
+                {tab.label}
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 text-xs tabular-nums",
+                    isActive
+                      ? "bg-white/20 text-text-on-brand"
+                      : "bg-surface-muted text-text-secondary",
+                  )}
+                >
+                  {counts[tab.key]}
+                </span>
+              </button>
+            )
+          })}
         </div>
 
         {isLoading ? (

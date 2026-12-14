@@ -1,10 +1,10 @@
 import { useState, useSyncExternalStore } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Monitor, Printer } from "lucide-react"
+import { ArrowLeft, Monitor, Printer } from "lucide-react"
 import { Link } from "react-router-dom"
 import { useBranch, useBranchesByRestaurant } from "@/api/branches.api"
 import { PageHeader } from "@/components/layout/PageHeader"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Select,
   SelectContent,
@@ -87,12 +87,16 @@ export default function PrinterSettingsPage() {
   return (
     <div className="min-h-full bg-surface-page">
       <PageHeader title="Máy in" subtitle={branch?.name ?? "Cấu hình thiết bị in"} />
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 sm:p-6 lg:p-8">
+      <div className="flex min-w-0 flex-col gap-5 p-4 md:p-6 lg:p-8">
         <Link
-          className="self-start text-sm font-medium text-brand-primary hover:underline"
+          className={buttonVariants({
+            variant: "outline",
+            className: "self-start px-4 shadow-2xs",
+          })}
           to={settingsPath}
         >
-          ← Cấu hình
+          <ArrowLeft aria-hidden="true" />
+          Quay lại cấu hình
         </Link>
         {isAdmin && (
           <div className="flex flex-wrap items-center gap-3">

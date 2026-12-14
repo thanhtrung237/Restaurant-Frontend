@@ -40,7 +40,7 @@ const transports = [
   },
 ] as const
 const selectStyle =
-  "h-10 w-full rounded-button border border-border-default bg-surface-card px-3 text-sm"
+  "h-11 w-full min-w-0 rounded-button border border-border-default bg-surface-card px-3 text-sm"
 
 function newPrinter(deviceId: string): PrinterConfig {
   return {
@@ -340,20 +340,25 @@ export function PrinterWizard({
                     </select>
                   </label>
                 )}
-                <label className="block text-sm">
-                  IPv4 của máy in
-                  <Input value={config.target} onChange={(e) => update("target", e.target.value)} />
-                </label>
-                <label className="block text-sm">
-                  Cổng
-                  <Input
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={config.port}
-                    onChange={(e) => update("port", Number(e.target.value))}
-                  />
-                </label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block space-y-1 text-sm">
+                    IPv4 của máy in
+                    <Input
+                      value={config.target}
+                      onChange={(e) => update("target", e.target.value)}
+                    />
+                  </label>
+                  <label className="block space-y-1 text-sm">
+                    Cổng
+                    <Input
+                      type="number"
+                      min={1}
+                      max={65535}
+                      value={config.port}
+                      onChange={(e) => update("port", Number(e.target.value))}
+                    />
+                  </label>
+                </div>
               </>
             ) : (
               <>
@@ -426,16 +431,16 @@ export function PrinterWizard({
         )}
         {step === 3 && (
           <div className="space-y-4">
-            <label className="block text-sm">
-              Tên máy in
-              <Input
-                maxLength={120}
-                value={config.name}
-                onChange={(e) => update("name", e.target.value)}
-              />
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block text-sm">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block space-y-1 text-sm">
+                Tên máy in
+                <Input
+                  maxLength={120}
+                  value={config.name}
+                  onChange={(e) => update("name", e.target.value)}
+                />
+              </label>
+              <label className="block space-y-1 text-sm">
                 Khổ giấy (mm)
                 {config.kind === "LABEL" ? (
                   <Input
@@ -456,7 +461,7 @@ export function PrinterWizard({
                   </select>
                 )}
               </label>
-              <label className="block text-sm">
+              <label className="block space-y-1 text-sm">
                 Số bản in
                 <Input
                   type="number"
@@ -466,37 +471,37 @@ export function PrinterWizard({
                   onChange={(e) => update("copies", Number(e.target.value))}
                 />
               </label>
+              {config.kind === "KITCHEN" && (
+                <>
+                  <label className="block text-sm">
+                    Danh mục món
+                    <select
+                      className={selectStyle}
+                      value={config.categoryId ?? ""}
+                      onChange={(e) =>
+                        update("categoryId", e.target.value ? Number(e.target.value) : null)
+                      }
+                    >
+                      <option value="">Mọi danh mục</option>
+                      {categories.map((category) => (
+                        <option key={category.id} value={category.id}>
+                          {category.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-sm">
+                    Mã khu chế biến
+                    <Input
+                      maxLength={50}
+                      value={config.station ?? ""}
+                      onChange={(e) => update("station", e.target.value || null)}
+                    />
+                  </label>
+                </>
+              )}
             </div>
-            {config.kind === "KITCHEN" && (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-sm">
-                  Danh mục món
-                  <select
-                    className={selectStyle}
-                    value={config.categoryId ?? ""}
-                    onChange={(e) =>
-                      update("categoryId", e.target.value ? Number(e.target.value) : null)
-                    }
-                  >
-                    <option value="">Mọi danh mục</option>
-                    {categories.map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-sm">
-                  Mã khu chế biến
-                  <Input
-                    maxLength={50}
-                    value={config.station ?? ""}
-                    onChange={(e) => update("station", e.target.value || null)}
-                  />
-                </label>
-              </div>
-            )}
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2 border-t border-border-default pt-4 sm:grid-cols-2">
               <Toggle
                 label="Bật sử dụng"
                 checked={config.enabled}
@@ -608,8 +613,13 @@ function Toggle({
   change: (value: boolean) => void
 }) {
   return (
-    <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" checked={checked} onChange={(e) => change(e.target.checked)} />
+    <label className="flex min-h-11 min-w-0 items-center gap-2 rounded-button border border-border-default px-3 py-2 text-sm">
+      <input
+        type="checkbox"
+        className="size-4 shrink-0 accent-brand-primary"
+        checked={checked}
+        onChange={(e) => change(e.target.checked)}
+      />
       {label}
     </label>
   )

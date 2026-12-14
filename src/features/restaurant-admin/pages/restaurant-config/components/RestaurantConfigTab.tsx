@@ -170,38 +170,38 @@ export function RestaurantConfigTab({
           </div>
         </div>
 
-        <FormField label="Tên nhà hàng" htmlFor="restaurant-name" required>
-          <Input
-            id="restaurant-name"
-            value={info.restaurantName}
-            disabled={disabled}
-            onChange={(e) => onInfoChange({ ...info, restaurantName: e.target.value })}
-            placeholder="Nhập tên nhà hàng"
-          />
-        </FormField>
-
-        <FormField label="Mã số thuế" htmlFor="tax-code">
-          <Input
-            id="tax-code"
-            value={info.taxCode}
-            disabled={disabled}
-            onChange={(e) => onInfoChange({ ...info, taxCode: e.target.value })}
-            placeholder="Nhập mã số thuế"
-          />
-          {/* QĐ-25 (câu #28): cho sửa nhưng phải nói rõ hoá đơn đã phát hành là bất biến (BR-09) */}
-          {taxCodeChanged ? (
-            <p className="mt-1.5 flex items-start gap-1.5 text-xs text-status-warning">
-              <AlertTriangle className="mt-px size-3.5 shrink-0" />
-              <span>
-                Đổi mã số thuế <strong>không sửa các hoá đơn đã phát hành</strong> — hoá đơn cũ giữ
-                nguyên mã số thuế tại thời điểm phát hành. Mã mới chỉ áp cho hoá đơn phát hành từ
-                sau khi lưu.
-              </span>
-            </p>
-          ) : null}
-        </FormField>
-
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FormField label="Tên nhà hàng" htmlFor="restaurant-name" required>
+            <Input
+              id="restaurant-name"
+              value={info.restaurantName}
+              disabled={disabled}
+              onChange={(e) => onInfoChange({ ...info, restaurantName: e.target.value })}
+              placeholder="Nhập tên nhà hàng"
+            />
+          </FormField>
+
+          <FormField label="Mã số thuế" htmlFor="tax-code">
+            <Input
+              id="tax-code"
+              value={info.taxCode}
+              disabled={disabled}
+              onChange={(e) => onInfoChange({ ...info, taxCode: e.target.value })}
+              placeholder="Nhập mã số thuế"
+            />
+            {/* QĐ-25 (câu #28): cho sửa nhưng phải nói rõ hoá đơn đã phát hành là bất biến (BR-09) */}
+            {taxCodeChanged ? (
+              <p className="mt-1.5 flex items-start gap-1.5 text-xs text-status-warning">
+                <AlertTriangle className="mt-px size-3.5 shrink-0" />
+                <span>
+                  Đổi mã số thuế <strong>không sửa các hoá đơn đã phát hành</strong> — hoá đơn cũ
+                  giữ nguyên mã số thuế tại thời điểm phát hành. Mã mới chỉ áp cho hoá đơn phát hành
+                  từ sau khi lưu.
+                </span>
+              </p>
+            ) : null}
+          </FormField>
+
           <FormField label="Địa chỉ" htmlFor="restaurant-address">
             <Input
               id="restaurant-address"

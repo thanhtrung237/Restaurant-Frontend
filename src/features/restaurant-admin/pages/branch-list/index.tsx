@@ -247,7 +247,11 @@ export default function BranchListPage() {
 
       <div className="flex flex-col gap-6 p-6 lg:p-8">
         {branches.length > 0 ? (
-          <div className="flex items-center gap-2" role="group" aria-label="Lọc theo trạng thái">
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Lọc theo trạng thái"
+          >
             {BRANCH_FILTER_OPTIONS.map((option) => {
               const isActive = statusFilter === option.id
               return (
@@ -257,10 +261,10 @@ export default function BranchListPage() {
                   onClick={() => setStatusFilter(option.id)}
                   aria-pressed={isActive}
                   className={cn(
-                    "cursor-pointer rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+                    "cursor-pointer rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                     isActive
-                      ? "bg-[#EA4A2A] text-white shadow-xs"
-                      : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50",
+                      ? "border border-brand-primary bg-brand-primary text-text-on-brand shadow-xs hover:border-brand-primary-hover hover:bg-brand-primary-hover"
+                      : "border border-border-default bg-surface-card text-text-secondary hover:bg-surface-muted hover:text-text-primary",
                   )}
                 >
                   {option.label}

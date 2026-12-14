@@ -8,6 +8,8 @@ import {
   type BranchStaffMember,
 } from "@/api/branch-staff.api"
 import { useBranch } from "@/api/branches.api"
+import { ListPagination } from "@/components/common/ListPagination"
+import { useListPagination } from "@/hooks/use-list-pagination"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -85,6 +87,7 @@ function BranchStaff({ branchId }: { branchId: number }) {
       value.toLocaleLowerCase("vi").includes(term),
     ),
   )
+  const { pageItems, pager } = useListPagination(rows, term)
   const tabs = <StaffNavigationTabs activeTab="staff" />
   const add = (
     <Button
@@ -219,7 +222,7 @@ function BranchStaff({ branchId }: { branchId: number }) {
         ) : (
           <section aria-label="Danh sách nhân viên chi nhánh">
             <StaffDirectoryTable
-              staffMembers={rows.map((employee) => ({
+              staffMembers={pageItems.map((employee) => ({
                 ...employee,
                 employee,
                 initials: initialsOf(employee.fullName),
@@ -233,6 +236,7 @@ function BranchStaff({ branchId }: { branchId: number }) {
               }))}
               renderActions={({ employee }) => renderRowActions(employee)}
             />
+            <ListPagination {...pager} label="Phân trang nhân viên" buttonClassName="size-11" />
           </section>
         )}
       </div>

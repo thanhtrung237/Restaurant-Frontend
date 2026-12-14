@@ -14,21 +14,26 @@ import {
   type CalendarDateRange,
 } from "@/lib/calendar-range"
 
-interface DateRangePickerProps {
+type DateRangePickerProps = {
   range: CalendarDateRange | null
   today: string
-  onApply: (range: CalendarDateRange) => void
+  triggerPrefix?: string
   label: string
   dialogLabel: string
   align?: "start" | "end"
   className?: string
   showYearPresets?: boolean
-}
+} & (
+  | { onApply: (range: CalendarDateRange) => void; onChange?: never }
+  | { onApply?: never; onChange: (range: CalendarDateRange | null) => void }
+)
 
 export function DateRangePicker({
   range,
   today,
   onApply,
+  onChange,
+  triggerPrefix,
   label,
   dialogLabel,
   align = "start",
@@ -54,7 +59,7 @@ export function DateRangePicker({
 
   function applyRange() {
     if (!draft?.from) return
-    onApply({ from: calendarDateKey(draft.from), to: calendarDateKey(draft.to ?? draft.from) })
+    onApply?.({ from: calendarDateKey(draft.from), to: calendarDateKey(draft.to ?? draft.from) })
     setOpen(false)
   }
 
@@ -70,7 +75,11 @@ export function DateRangePicker({
             className,
           )}
         >
-          <CalendarDays className="text-brand-primary" aria-hidden="true" />
+          {triggerPrefix ? (
+            <span className="shrink-0 font-normal text-text-secondary">{triggerPrefix}</span>
+          ) : (
+            <CalendarDays className="text-brand-primary" aria-hidden="true" />
+          )}
           <span className="min-w-0 truncate">{rangeLabel}</span>
           <ChevronDown className="ml-auto text-text-secondary" aria-hidden="true" />
         </Button>
@@ -81,10 +90,22 @@ export function DateRangePicker({
         sideOffset={6}
         collisionPadding={8}
         aria-label={dialogLabel}
-        className="w-[390px] rounded-card border-border-default bg-surface-card p-3 text-text-primary sm:p-4"
+        className="w-[390px] max-w-[calc(100vw-1rem)] rounded-card border-border-default bg-surface-card p-3 text-text-primary sm:p-4"
       >
         <p className="mb-2 text-xs font-semibold text-text-secondary">Chọn nhanh khoảng ngày</p>
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          {onChange && (
+            <button
+              type="button"
+              className="min-h-11 rounded-lg bg-surface-muted px-2 text-xs font-semibold text-text-secondary focus-visible:outline-2 focus-visible:outline-ring"
+              onClick={() => {
+                onChange(null)
+                setOpen(false)
+              }}
+            >
+              Tất cả ngày
+            </button>
+          )}
           {presets.map((preset) => {
             const { from, to } = getPresetRange(preset, today)
             const selected =
@@ -99,11 +120,17 @@ export function DateRangePicker({
                 aria-pressed={!!selected}
                 className={cn(
                   "min-h-8 rounded-lg px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-brand-primary",
+                  onChange && "min-h-11",
                   selected
                     ? "bg-brand-primary text-text-on-brand"
                     : "bg-surface-muted text-text-secondary",
                 )}
                 onClick={() => {
+                  if (onChange) {
+                    onChange({ from, to })
+                    setOpen(false)
+                    return
+                  }
                   setDraft({ from: calendarDate(from), to: calendarDate(to) })
                   setMonth(calendarDate(to))
                 }}
@@ -114,7 +141,10 @@ export function DateRangePicker({
           })}
           <button
             type="button"
-            className="min-h-8 rounded-lg bg-surface-muted px-2 text-xs font-semibold text-text-secondary focus-visible:outline-2 focus-visible:outline-brand-primary"
+            className={cn(
+              "min-h-8 rounded-lg bg-surface-muted px-2 text-xs font-semibold text-text-secondary focus-visible:outline-2 focus-visible:outline-brand-primary",
+              onChange && "min-h-11",
+            )}
             onClick={() => setDraft(undefined)}
           >
             Tùy chỉnh
@@ -122,35 +152,48 @@ export function DateRangePicker({
         </div>
         <PickerCalendar
           mode="range"
-          min={1}
+          min={onChange ? 0 : 1}
           resetOnSelect
           today={currentDay}
           selected={draft}
-          onSelect={setDraft}
+          onSelect={(next) => {
+            setDraft(next)
+            if (onChange && next?.from && next.to) {
+              onChange({ from: calendarDateKey(next.from), to: calendarDateKey(next.to) })
+              setOpen(false)
+            }
+          }}
           month={month}
           onMonthChange={setMonth}
           disabled={{ after: currentDay }}
           startMonth={calendarDate(`${currentDay.getFullYear() - 99}-01-01`)}
           endMonth={currentDay}
-          className="mt-3 w-full border-t border-border-default px-0 pb-2"
+          className={cn(
+            "mt-3 w-full border-t border-border-default px-0 pb-2",
+            onChange && "[&_button]:min-h-11 [&_select]:min-h-11 sm:[&_button]:min-w-11",
+          )}
         />
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-default pt-3">
           <p aria-live="polite" className="text-xs text-text-secondary">
-            {draft?.from
-              ? calendarRangeLabel({
-                  from: calendarDateKey(draft.from),
-                  to: calendarDateKey(draft.to ?? draft.from),
-                })
-              : "Chọn ngày bắt đầu và kết thúc"}
+            {onChange && draft?.from && !draft.to
+              ? "Chọn ngày kết thúc"
+              : draft?.from
+                ? calendarRangeLabel({
+                    from: calendarDateKey(draft.from),
+                    to: calendarDateKey(draft.to ?? draft.from),
+                  })
+                : "Chọn ngày bắt đầu và kết thúc"}
           </p>
-          <div className="ml-auto flex gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => setOpen(false)}>
-              Hủy
-            </Button>
-            <Button type="button" size="sm" disabled={!draft?.from} onClick={applyRange}>
-              Áp dụng
-            </Button>
-          </div>
+          {!onChange && (
+            <div className="ml-auto flex gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setOpen(false)}>
+                Hủy
+              </Button>
+              <Button type="button" size="sm" disabled={!draft?.from} onClick={applyRange}>
+                Áp dụng
+              </Button>
+            </div>
+          )}
         </div>
       </PopoverContent>
     </Popover>

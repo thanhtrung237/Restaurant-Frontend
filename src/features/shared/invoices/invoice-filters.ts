@@ -85,33 +85,12 @@ function validDateKey(value: string | null): value is string {
 
 // Java LocalDateTime already represents Vietnam wall time. Older ISO values with an
 // offset represent instants and must be converted before comparing calendar dates.
-const LOCAL_INVOICE_TIMESTAMP = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?)?$/
-
-function invoiceTimestamp(value?: string) {
+export function invoiceTimestamp(value?: string) {
   if (!value) return null
-  const local = LOCAL_INVOICE_TIMESTAMP.exec(value)
+  const local = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?)?$/.exec(value)
   if (local) return { day: local[1], time: local[2] }
   const date = new Date(value)
   return isValid(date) ? vietnamTimestamp(date) : null
-}
-
-export function sortInvoicesByCreatedAt(invoices: InvoiceListItem[], order: "newest" | "oldest") {
-  const direction = order === "newest" ? -1 : 1
-  return invoices
-    .map((invoice) => {
-      const value = invoice.createdAt ?? ""
-      const local = LOCAL_INVOICE_TIMESTAMP.exec(value)
-      const timestamp = local
-        ? Date.parse(local[2] ? `${value.replace(" ", "T")}+07:00` : `${local[1]}T00:00:00+07:00`)
-        : Date.parse(value)
-      return { invoice, timestamp: Number.isFinite(timestamp) ? timestamp : null }
-    })
-    .sort((a, b) => {
-      if (a.timestamp === null && b.timestamp !== null) return 1
-      if (b.timestamp === null && a.timestamp !== null) return -1
-      return direction * ((a.timestamp ?? 0) - (b.timestamp ?? 0) || a.invoice.id - b.invoice.id)
-    })
-    .map(({ invoice }) => invoice)
 }
 
 export function formatInvoiceDateTime(value?: string) {
@@ -148,7 +127,10 @@ export function readInvoiceFilters(params: URLSearchParams, today: string) {
   const advanced: AdvancedInvoiceFilters = {
     issuance: issuance === "issued" || issuance === "unissued" ? issuance : "all",
     area: params.get("area") ?? "",
-    table: params.get("area") === TAKEAWAY_AREA ? "" : (params.get("table") ?? ""),
+    table:
+      !params.get("area") || params.get("area") === TAKEAWAY_AREA
+        ? ""
+        : (params.get("table") ?? ""),
     min,
     max: min && max && Number(min) > Number(max) ? "" : max,
   }
@@ -230,4 +212,32 @@ export function filterInvoices(
     }
     return true
   })
+}
+
+const dayOfWeek = new Intl.DateTimeFormat("vi-VN", { weekday: "long" })
+
+export function invoiceDayLabel(day: string) {
+  if (!day) return "Chưa rõ ngày"
+  const weekday = dayOfWeek
+    .format(calendarDate(day))
+    .replace(/(^|\s)\p{L}/gu, (letter) => letter.toLocaleUpperCase("vi"))
+  return `${weekday}, ${calendarDateLabel(day)}`
+}
+
+function invoiceTime(value?: string) {
+  if (!value) return Number.NaN
+  const timestamp = value.replace(" ", "T")
+  if (/^\d{4}-\d{2}-\d{2}$/.test(timestamp)) return Date.parse(`${timestamp}T00:00:00+07:00`)
+  return Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp) ? timestamp : `${timestamp}+07:00`)
+}
+
+export function sortInvoices(invoices: InvoiceListItem[], oldestFirst: boolean) {
+  const direction = oldestFirst ? 1 : -1
+  return invoices
+    .map((invoice) => ({ invoice, time: invoiceTime(invoice.createdAt) }))
+    .sort((a, b) => {
+      if (Number.isNaN(a.time) !== Number.isNaN(b.time)) return Number.isNaN(a.time) ? 1 : -1
+      return direction * (a.time - b.time || a.invoice.id - b.invoice.id)
+    })
+    .map(({ invoice }) => invoice)
 }

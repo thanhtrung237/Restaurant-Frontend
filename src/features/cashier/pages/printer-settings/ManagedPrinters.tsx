@@ -27,7 +27,8 @@ import {
 } from "./managed-api"
 import { PrinterWizard } from "./PrinterWizard"
 
-const panel = "space-y-4 rounded-card border border-border-default bg-surface-card p-5"
+const panel =
+  "min-w-0 space-y-4 rounded-card border border-border-default bg-surface-card p-4 shadow-2xs sm:p-5"
 const transportLabel = { WINDOWS: "Windows", USB: "USB", LAN: "Wi-Fi / LAN" }
 const dayTime = (value: string) => new Date(value).toLocaleString("vi-VN")
 const ticketLabel: Record<string, string> = {
@@ -105,158 +106,160 @@ export function ManagedPrinters({
           {error}
         </p>
       )}
-      <section className={panel}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 font-semibold">
-            <Monitor className="size-5 text-brand-primary" aria-hidden="true" /> Máy quầy
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={refresh}>
-              <RefreshCw className="size-4" /> Kiểm tra lại
-            </Button>
-            <Button
-              onClick={() => {
-                setName("")
-                setPairingToken("")
-                setPairing(true)
-              }}
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
+        <section className={panel}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 font-semibold">
+              <Monitor className="size-5 text-brand-primary" aria-hidden="true" /> Máy quầy
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={refresh}>
+                <RefreshCw className="size-4" /> Kiểm tra lại
+              </Button>
+              <Button
+                onClick={() => {
+                  setName("")
+                  setPairingToken("")
+                  setPairing(true)
+                }}
+              >
+                Kết nối máy quầy
+              </Button>
+            </div>
+          </div>
+          {devices.length === 0 && (
+            <p className="text-sm text-text-secondary">Chưa có máy quầy đăng ký tại chi nhánh.</p>
+          )}
+          {devices.map((device) => (
+            <div
+              className="flex flex-wrap items-start justify-between gap-2 border-t border-border-default pt-3"
+              key={device.id}
             >
-              Kết nối máy quầy
+              <div>
+                <p className="font-medium">{device.name}</p>
+                <p className="text-sm text-text-secondary">
+                  {device.version ? `Print Agent ${device.version}` : "Chờ chạy Print Agent"}
+                  {device.seenAt ? ` · Lần cuối ${dayTime(device.seenAt)}` : ""}
+                </p>
+              </div>
+              <p
+                className={
+                  device.online ? "text-sm text-status-success" : "text-sm text-status-warning"
+                }
+              >
+                {device.online ? "Đang kết nối" : "Ngoại tuyến"}
+                {device.inventory.simulated && " · Mô phỏng"}
+              </p>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  setConfirm({
+                    title: "Ngắt đăng ký máy quầy",
+                    description: `Khóa đăng ký của ${device.name} sẽ hết hiệu lực và các máy in gắn với máy quầy sẽ bị tắt.`,
+                    action: () => revokeDevice(branch, device.id),
+                  })
+                }
+              >
+                Ngắt đăng ký
+              </Button>
+            </div>
+          ))}
+        </section>
+        <section className={panel}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 font-semibold">
+              <PrinterIcon className="size-5 text-brand-primary" aria-hidden="true" /> Danh sách máy
+              in
+            </h2>
+            <Button onClick={() => setWizard("new")}>
+              <Plus className="size-4" /> Thêm máy in
             </Button>
           </div>
-        </div>
-        {devices.length === 0 && (
-          <p className="text-sm text-text-secondary">Chưa có máy quầy đăng ký tại chi nhánh.</p>
-        )}
-        {devices.map((device) => (
-          <div
-            className="flex flex-wrap items-start justify-between gap-2 border-t border-border-default pt-3"
-            key={device.id}
-          >
-            <div>
-              <p className="font-medium">{device.name}</p>
-              <p className="text-sm text-text-secondary">
-                {device.version ? `Print Agent ${device.version}` : "Chờ chạy Print Agent"}
-                {device.seenAt ? ` · Lần cuối ${dayTime(device.seenAt)}` : ""}
-              </p>
-            </div>
-            <p
-              className={
-                device.online ? "text-sm text-status-success" : "text-sm text-status-warning"
-              }
-            >
-              {device.online ? "Đang kết nối" : "Ngoại tuyến"}
-              {device.inventory.simulated && " · Mô phỏng"}
+          {printers.length === 0 && (
+            <p className="text-sm text-text-secondary">
+              Chưa có máy in. Kết nối máy quầy để thêm máy.
             </p>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              onClick={() =>
-                setConfirm({
-                  title: "Ngắt đăng ký máy quầy",
-                  description: `Khóa đăng ký của ${device.name} sẽ hết hiệu lực và các máy in gắn với máy quầy sẽ bị tắt.`,
-                  action: () => revokeDevice(branch, device.id),
-                })
-              }
-            >
-              Ngắt đăng ký
-            </Button>
-          </div>
-        ))}
-      </section>
-      <section className={panel}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 font-semibold">
-            <PrinterIcon className="size-5 text-brand-primary" aria-hidden="true" /> Danh sách máy
-            in
-          </h2>
-          <Button onClick={() => setWizard("new")}>
-            <Plus className="size-4" /> Thêm máy in
-          </Button>
-        </div>
-        {printers.length === 0 && (
-          <p className="text-sm text-text-secondary">
-            Chưa có máy in. Kết nối máy quầy để thêm máy.
-          </p>
-        )}
-        {printers.map(({ id, config }) => {
-          const device = devices.find((agent) => agent.id === config.deviceId)
-          const driver = device?.inventory.queues?.find(
-            (queue) => queue.name === config.target,
-          )?.driver
-          return (
-            <div key={id} className="space-y-2 border-t border-border-default pt-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="font-medium">
-                  {config.name}
-                  {config.preferred && " · Ưu tiên"}
-                </h3>
-                <span className="text-sm text-text-secondary">
-                  {config.enabled ? "Đang sử dụng" : "Đã tắt"}
-                </span>
+          )}
+          {printers.map(({ id, config }) => {
+            const device = devices.find((agent) => agent.id === config.deviceId)
+            const driver = device?.inventory.queues?.find(
+              (queue) => queue.name === config.target,
+            )?.driver
+            return (
+              <div key={id} className="space-y-2 border-t border-border-default pt-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="font-medium">
+                    {config.name}
+                    {config.preferred && " · Ưu tiên"}
+                  </h3>
+                  <span className="text-sm text-text-secondary">
+                    {config.enabled ? "Đang sử dụng" : "Đã tắt"}
+                  </span>
+                </div>
+                <p className="break-all text-sm text-text-secondary">
+                  {printerKinds[config.kind]} · {transportLabel[config.transport]} · {config.target}
+                  {config.transport === "LAN" && `:${config.port}`} · {config.widthMm} mm ·{" "}
+                  {config.copies} bản
+                </p>
+                <p className="text-sm text-text-secondary">
+                  {device?.name} ·{" "}
+                  {device?.online ? "Máy quầy đang kết nối" : "Máy quầy ngoại tuyến"} ·{" "}
+                  {config.transport === "LAN"
+                    ? "Không yêu cầu driver Windows"
+                    : driver || "Chưa xác định driver"}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy || !device?.online}
+                    onClick={() =>
+                      void run(
+                        () => sendPrinterTest(branch, config, true),
+                        "Đã xếp lệnh kiểm tra. Xem kết quả trong Lịch sử in.",
+                      )
+                    }
+                  >
+                    Kiểm tra kết nối
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy || !device?.online}
+                    onClick={() =>
+                      void run(
+                        () => sendPrinterTest(branch, config, false),
+                        "Đã xếp lệnh in thử. Hãy kiểm tra giấy in tại máy.",
+                      )
+                    }
+                  >
+                    In thử
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => setWizard({ id, config })}>
+                    Chỉnh sửa
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() =>
+                      setConfirm({
+                        title: "Xóa máy in",
+                        description: config.name,
+                        action: () => deletePrinter(branch, id),
+                      })
+                    }
+                  >
+                    Xóa
+                  </Button>
+                </div>
               </div>
-              <p className="break-all text-sm text-text-secondary">
-                {printerKinds[config.kind]} · {transportLabel[config.transport]} · {config.target}
-                {config.transport === "LAN" && `:${config.port}`} · {config.widthMm} mm ·{" "}
-                {config.copies} bản
-              </p>
-              <p className="text-sm text-text-secondary">
-                {device?.name} · {device?.online ? "Máy quầy đang kết nối" : "Máy quầy ngoại tuyến"}{" "}
-                ·{" "}
-                {config.transport === "LAN"
-                  ? "Không yêu cầu driver Windows"
-                  : driver || "Chưa xác định driver"}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy || !device?.online}
-                  onClick={() =>
-                    void run(
-                      () => sendPrinterTest(branch, config, true),
-                      "Đã xếp lệnh kiểm tra. Xem kết quả trong Lịch sử in.",
-                    )
-                  }
-                >
-                  Kiểm tra kết nối
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy || !device?.online}
-                  onClick={() =>
-                    void run(
-                      () => sendPrinterTest(branch, config, false),
-                      "Đã xếp lệnh in thử. Hãy kiểm tra giấy in tại máy.",
-                    )
-                  }
-                >
-                  In thử
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => setWizard({ id, config })}>
-                  Chỉnh sửa
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    setConfirm({
-                      title: "Xóa máy in",
-                      description: config.name,
-                      action: () => deletePrinter(branch, id),
-                    })
-                  }
-                >
-                  Xóa
-                </Button>
-              </div>
-            </div>
-          )
-        })}
-      </section>
+            )
+          })}
+        </section>
+      </div>
       <section className={panel}>
         <h2 className="font-semibold">Lịch sử in</h2>
         {!jobs.length && <p className="text-sm text-text-secondary">Chưa có lệnh in.</p>}

@@ -63,7 +63,7 @@ export function PageHeader({
   })
 
   return (
-    <div className={cn("hidden md:block", className)}>
+    <div className={cn("sticky top-0 z-20 hidden shrink-0 md:block", className)}>
       <div className="flex flex-col gap-4 border-b border-border-default bg-surface-card px-5 py-5 lg:flex-row lg:items-center lg:justify-between lg:px-8 lg:py-6">
         <div className="min-w-0">
           <h1 className="wrap-anywhere text-2xl leading-tight font-bold tracking-tight text-text-primary">

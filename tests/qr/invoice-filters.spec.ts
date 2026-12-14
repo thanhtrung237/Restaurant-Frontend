@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
 import { mockSessionRefresh } from "./staff-session"
 
@@ -102,21 +103,31 @@ test("paginates filtered invoices and keeps the total across pages", async ({ pa
   await mockSessionRefresh(page)
   await page.goto("/restaurant-admin/invoices?chi-nhanh=2")
   await expect(page.getByText("Trang 1 / 2")).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByRole("navigation", { name: "Phân trang danh sách" })).toBeInViewport()
+  await expect(page.getByText("Hiển thị 10 / 12 hóa đơn")).toBeVisible()
+  const heading = page.getByRole("heading", { name: "Hóa đơn", exact: true })
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 620 })
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(120)
+    await expect(heading).toBeInViewport()
+    expect((await heading.boundingBox())?.y).toBeLessThan(80)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
   await page.getByRole("button", { name: "Trang sau" }).click()
   await expect(page.getByText("Trang 2 / 2")).toBeVisible()
   await expect(
-    page.getByText("HD-PAGER-12", { exact: true }).filter({ visible: true }),
+    page.getByText("HD-PAGER-01", { exact: true }).filter({ visible: true }),
   ).toBeVisible()
-  await expect(page.getByText("HD-PAGER-01", { exact: true })).toHaveCount(0)
-  await expect(page.getByText("12 hóa đơn · Tổng đã thu: 2.400.000đ")).toBeVisible()
+  await expect(page.getByText("HD-PAGER-12", { exact: true })).toHaveCount(0)
+  await expect(page.getByText("2.400.000đ", { exact: true })).toBeVisible()
+  await expect(page.getByText("Hiển thị 2 / 12 hóa đơn")).toBeVisible()
   const search = page.getByRole("textbox", { name: "Tìm theo số hóa đơn, tên bàn hoặc nhân viên" })
   await search.fill("HD-PAGER-01")
   await search.press("Enter")
   await expect(
     page.getByText("HD-PAGER-01", { exact: true }).filter({ visible: true }),
   ).toBeVisible()
-  await expect(page.getByRole("navigation", { name: "Phân trang danh sách" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Trang sau" })).toHaveCount(0)
 })
 
 for (const width of [360, 834, 1440]) {
@@ -164,35 +175,32 @@ for (const width of [360, 834, 1440]) {
 
     await mockSessionRefresh(page)
     await page.goto("/restaurant-admin/invoices?chi-nhanh=999")
-    const invoice = (code: string) => page.getByRole("button", { name: new RegExp(code) })
+    const invoice = (code: string) => page.getByRole("link", { name: code, exact: true })
     const branch = page.getByRole("combobox", { name: "Chi nhánh", exact: true })
     const date = page.getByRole("button", { name: /Chọn khoảng ngày hóa đơn/ })
     const payment = page.getByRole("group", { name: "Trạng thái thanh toán" })
     const search = page.getByRole("textbox", {
       name: "Tìm theo số hóa đơn, tên bàn hoặc nhân viên",
     })
-    const advanced = page.getByRole("button", { name: "Bộ lọc nâng cao", exact: true })
-    await expect(branch).toHaveText("Chi nhánh 1")
+    const area = page.getByRole("combobox", { name: "Khu vực", exact: true })
+    const table = page.getByRole("combobox", { name: "Bàn", exact: true })
+    await expect(branch).toContainText("Chi nhánh 1")
     await expect(invoice("HD-ISSUED")).toBeVisible()
-    if (width >= 768) {
-      await expect(page.getByRole("columnheader", { name: "Nhân viên bán" })).toBeVisible()
-    }
+    await expect(page.getByRole("columnheader", { name: "Nhân viên" })).toBeVisible()
     await expect(page.getByText(/nguyen thu ngân/).filter({ visible: true })).toBeVisible()
     await expect(date).toHaveAccessibleName(/27\/11\/2026/)
     await expect(invoice("HD-OLD")).toHaveCount(0)
     await expect(payment.getByRole("button", { name: /^Đã thanh toán/ })).toHaveText(/2$/)
     await expect(
-      page.getByText("Đã phát hành HĐĐT", { exact: true }).filter({ visible: true }),
+      page.getByText("Đã phát hành", { exact: true }).filter({ visible: true }),
     ).toBeVisible()
 
     const initialRequests = listRequests.length
     await date.click()
     const calendar = page.getByRole("dialog", { name: "Khoảng ngày hóa đơn" })
     await calendar.getByRole("button", { name: "Hôm qua", exact: true }).click()
-    await expect(invoice("HD-ISSUED")).toBeVisible()
-    await expect(invoice("HD-OLD")).toHaveCount(0)
+    await expect(invoice("HD-ISSUED")).toHaveCount(0)
     expect(listRequests).toHaveLength(initialRequests)
-    await calendar.getByRole("button", { name: "Áp dụng" }).click()
     await expect(invoice("HD-OLD")).toBeVisible()
 
     await date.click()
@@ -201,18 +209,14 @@ for (const width of [360, 834, 1440]) {
       "true",
     )
     await calendar.getByRole("button", { name: "30 ngày qua", exact: true }).click()
-    await calendar.getByRole("button", { name: "Hủy", exact: true }).click()
-    await expect(invoice("HD-ISSUED")).toHaveCount(0)
+    await expect(invoice("HD-ISSUED")).toBeVisible()
     await date.click()
     await calendar.getByRole("button", { name: "Tùy chỉnh" }).click()
     await calendar.getByRole("button", { name: "26/11/2026", exact: true }).click()
     await calendar.getByRole("button", { name: "27/11/2026", exact: true }).click()
-    await calendar.getByRole("button", { name: "Áp dụng" }).click()
     await expect(date).toHaveAccessibleName(/26\/11\/2026 – 27\/11\/2026/)
 
     await search.fill("HD-ISSUED")
-    await expect(invoice("HD-PAID")).toBeVisible()
-    await search.press("Enter")
     await expect(invoice("HD-PAID")).toHaveCount(0)
     await page.getByRole("button", { name: "Xóa từ khóa tìm kiếm" }).click()
     await expect(page).not.toHaveURL(/[?&]q=/)
@@ -239,30 +243,25 @@ for (const width of [360, 834, 1440]) {
     await expect(invoice("HD-PAID")).toBeVisible()
     await expect(invoice("HD-PENDING")).toHaveCount(0)
 
-    await advanced.click()
-    const panel = page.getByRole("dialog", { name: "Bộ lọc nâng cao" })
-    await expect(panel.getByRole("combobox", { name: "Nhân viên bán" })).toHaveCount(0)
-    if (width === 360) await expect(panel).toHaveAttribute("data-slot", "dialog-content")
-    await expect(panel.getByRole("combobox", { name: "Bàn", exact: true })).toHaveCount(0)
-    await panel.getByRole("combobox", { name: "Khu vực" }).click()
-    let options = page.getByRole("listbox")
-    await expect(options).toHaveAttribute("data-side", "bottom")
-    await expect(options.getByRole("option", { name: "Mang về", exact: true })).toHaveCount(1)
-    await expect(options.getByRole("option", { name: /Mang về #/ })).toHaveCount(0)
-    await options.getByRole("option", { name: "Tầng 1" }).click()
-    await panel.getByRole("combobox", { name: "Bàn", exact: true }).click()
-    options = page.getByRole("listbox")
-    await expect(options).toHaveAttribute("data-side", "bottom")
-    await expect(options.getByRole("option", { name: "Bàn 2", exact: true })).toHaveCount(0)
-    await options.getByRole("option", { name: "Bàn 1", exact: true }).click()
-    await panel.getByRole("combobox", { name: "Trạng thái hóa đơn điện tử" }).click()
+    await expect(table).toBeDisabled()
+    await area.click()
+    await expect(page.getByRole("option", { name: "Mang về", exact: true })).toHaveCount(1)
+    await page.getByRole("option", { name: "Tầng 1" }).click()
+    await table.click()
+    await expect(page.getByRole("option", { name: "Bàn 2", exact: true })).toHaveCount(0)
+    await page.getByRole("option", { name: "Bàn 1", exact: true }).click()
+    await page.getByRole("combobox", { name: "HĐĐT", exact: true }).click()
     await page.getByRole("option", { name: "Đã phát hành", exact: true }).click()
-    await panel.getByRole("textbox", { name: "Từ số tiền" }).fill("100000")
-    await panel.getByRole("textbox", { name: "Đến số tiền" }).fill("90000")
-    await expect(panel.getByRole("button", { name: "Áp dụng" })).toBeDisabled()
-    await panel.getByRole("textbox", { name: "Đến số tiền" }).fill("150000")
-    await expect(page.getByText("HD-PAID", { exact: true }).filter({ visible: true })).toBeVisible()
-    await panel.getByRole("button", { name: "Áp dụng" }).click()
+    await page.getByRole("button", { name: "Khoảng tiền", exact: true }).click()
+    const amount = page.getByRole("dialog", { name: "Khoảng tiền hóa đơn" })
+    await amount.getByRole("textbox", { name: "Từ số tiền" }).fill("100000")
+    await expect(page).toHaveURL(/min=100000/)
+    await expect(amount.getByRole("textbox", { name: "Từ số tiền" })).toHaveValue("100000")
+    await amount.getByRole("textbox", { name: "Đến số tiền" }).fill("90000")
+    await expect(amount.getByRole("alert")).toBeVisible()
+    await amount.getByRole("textbox", { name: "Đến số tiền" }).fill("150000")
+    await expect(page).toHaveURL(/max=150000/)
+    await page.keyboard.press("Escape")
     await expect(invoice("HD-PAID")).toHaveCount(0)
     expect(listRequests).toHaveLength(initialRequests)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -278,17 +277,110 @@ for (const width of [360, 834, 1440]) {
     await expect(page.getByRole("button", { name: "Bỏ lọc HĐĐT: Đã phát hành" })).toBeVisible()
     await expect(search).toHaveValue("nguyen thu ngan")
     await expect(invoice("HD-PAID")).toHaveCount(0)
-    await page.getByRole("button", { name: "Xóa tất cả", exact: true }).click()
+    await page.getByRole("button", { name: "Xóa bộ lọc", exact: true }).click()
     await expect(invoice("HD-OLD")).toBeVisible()
     await expect(invoice("HD-PENDING")).toBeVisible()
-    await advanced.click()
-    await panel.getByRole("combobox", { name: "Khu vực" }).click()
+    await area.click()
     await page.getByRole("option", { name: "Mang về", exact: true }).click()
-    await expect(panel.getByRole("combobox", { name: "Bàn", exact: true })).toHaveCount(0)
-    await panel.getByRole("button", { name: "Áp dụng" }).click()
+    await expect(table).toBeDisabled()
     await expect(invoice("HD-TAKEAWAY-45")).toBeVisible()
     await expect(invoice("HD-TAKEAWAY-46")).toBeVisible()
     await expect(invoice("HD-PENDING")).toHaveCount(0)
-    expect(listRequests.every((path) => path.endsWith("/branch/2"))).toBe(true)
+    expect(listRequests.some((path) => path.endsWith("/branch/3"))).toBe(true)
   })
 }
+
+test("combines authorized branches, sorts, shows filtered KPIs and exports the results", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "pho-viet-auth",
+      JSON.stringify({
+        version: 1,
+        state: { role: "RESTAURANT_ADMIN", branchId: 2, account: { id: 1, restaurantId: 1 } },
+      }),
+    )
+  })
+  await page.route("**/ws/**", (route) => route.abort())
+  await page.route("**/api/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    const data = path.endsWith("/branches/restaurant/1")
+      ? branches
+      : path.endsWith("/invoices/branch/2")
+        ? invoices
+        : path.endsWith("/invoices/branch/3")
+          ? [{ ...invoices[0], id: 65, invoiceNumber: "HD-BRANCH-3" }]
+          : []
+    return route.fulfill({ json: { data } })
+  })
+  await mockSessionRefresh(page)
+  await page.goto("/restaurant-admin/invoices?date=all")
+  await page.getByRole("combobox", { name: "Chi nhánh", exact: true }).click()
+  await page.getByRole("option", { name: "Tất cả chi nhánh", exact: true }).click()
+  const summary = page.getByRole("region", { name: "Tóm tắt hóa đơn" })
+  await expect(summary.getByText("440.000đ", { exact: true })).toBeVisible()
+  await expect(summary.getByText("146.667đ", { exact: true })).toBeVisible()
+  const table = page.getByRole("table", { name: "Hóa đơn" })
+  await expect(table.getByRole("columnheader", { name: "Chi nhánh" })).toBeVisible()
+  await expect(table.getByRole("rowgroup").nth(1)).toContainText("Thứ Sáu, 27/11/2026 · 6 hóa đơn")
+  await page.getByRole("combobox", { name: "Sắp xếp" }).click()
+  await page.getByRole("option", { name: "Cũ nhất trước" }).click()
+  await expect(table.getByRole("rowgroup").nth(1)).toContainText("Thứ Năm, 26/11/2026 · 1 hóa đơn")
+  const downloadPromise = page.waitForEvent("download")
+  await page.getByRole("button", { name: "Xuất báo cáo" }).click()
+  const download = await downloadPromise
+  const csv = await readFile(await download.path(), "utf8")
+  expect(csv).toContain('"Chi nhánh"')
+  expect(csv).toContain('"HD-BRANCH-3","Chi nhánh 2"')
+  await summary.getByRole("button", { name: /3 chờ thanh toán/ }).click()
+  await expect(page).toHaveURL(/status=PENDING/)
+  await expect(table.getByRole("link", { name: "HD-ISSUED", exact: true })).toHaveCount(0)
+  await expect(summary.getByText("0đ", { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole("combobox", { name: "Sắp xếp" })).toContainText("Cũ nhất trước")
+  await expect(table.getByRole("link", { name: "HD-PENDING", exact: true })).toBeVisible()
+})
+
+test("keeps the cashier on the assigned branch and retries a failed list", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "pho-viet-auth",
+      JSON.stringify({
+        version: 1,
+        state: {
+          role: "CASHIER",
+          branchId: 2,
+          assignmentId: 7,
+          account: { id: 1, restaurantId: 1 },
+        },
+      }),
+    )
+  })
+  let fail = true
+  const requested: string[] = []
+  await page.route("**/ws/**", (route) => route.abort())
+  await page.route("**/api/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.includes("/invoices/branch/")) {
+      requested.push(path)
+      return fail
+        ? route.fulfill({ status: 503, json: {} })
+        : route.fulfill({ json: { data: invoices } })
+    }
+    return route.fulfill({ json: { data: path.endsWith("/branches/2") ? branches[0] : [] } })
+  })
+  await mockSessionRefresh(page)
+  await page.goto("/cashier/invoices?chi-nhanh=all&date=all")
+  const branch = page.getByRole("combobox", { name: "Chi nhánh", exact: true })
+  await expect(branch).toBeDisabled()
+  await expect(branch).toContainText("Chi nhánh 1")
+  const error = page.getByRole("alert").filter({ hasText: "Không thể tải danh sách hóa đơn." })
+  await expect(error).toContainText("Không thể tải danh sách hóa đơn.", { timeout: 15_000 })
+  fail = false
+  await error.getByRole("button", { name: "Thử lại" }).click()
+  const table = page.getByRole("table", { name: "Hóa đơn" })
+  await expect(table).toBeVisible()
+  await expect(table.getByRole("columnheader", { name: "Chi nhánh" })).toHaveCount(0)
+  expect(requested.every((path) => path.endsWith("/branch/2"))).toBe(true)
+})
