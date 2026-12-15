@@ -40,7 +40,8 @@ export const customerSessionSlice = createSlice({
   name: "customerSession",
   initialState: (): CustomerSessionState => {
     const saved = readPersistedState<StoredSession>(STORAGE_KEY)
-    if (!saved || (typeof saved.version === "number" && saved.version < VERSION)) return emptySession
+    if (!saved || (typeof saved.version === "number" && saved.version < VERSION))
+      return emptySession
     return {
       ...emptySession,
       qrCode: saved.state.qrCode ?? null,
