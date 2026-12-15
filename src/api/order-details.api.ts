@@ -108,7 +108,11 @@ export function useCancelBeforeKitchen() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: cancelBeforeKitchen,
-    onSuccess: () => invalidateDetailScope(qc),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: qk.orderDetails.all }),
+        qc.invalidateQueries({ queryKey: qk.orders.all }),
+      ]),
   })
 }
 export function useCancelAfterKitchen() {

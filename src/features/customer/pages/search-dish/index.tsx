@@ -1,3 +1,4 @@
+import { useAppSelector, cartActions } from "@/app/store"
 import { ListPagination } from "@/components/common/ListPagination"
 import { useListPagination } from "@/hooks/use-list-pagination"
 import * as React from "react"
@@ -10,8 +11,6 @@ import { EmptyState } from "@/components/common/EmptyState"
 import { useToast } from "@/hooks/use-toast"
 import { CUSTOMER_PATHS } from "@/app/router/paths"
 import { useBranchMenu } from "@/features/customer/api"
-import { useCustomerCartStore } from "@/features/customer/store/cart.store"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
 import { useQuickAddDish } from "@/features/customer/hooks/use-quick-add-dish"
 import { useBillLocked } from "@/features/customer/hooks/use-bill-locked"
 import { useGoBack } from "@/hooks/use-go-back"
@@ -51,7 +50,7 @@ export default function SearchDishPage() {
   const [ignoreDiacritics, setIgnoreDiacritics] = React.useState(true)
   const [activeFilterId, setActiveFilterId] = React.useState<FilterId>(ALL_FILTER_ID)
 
-  const tableSession = useCustomerSessionStore((s) => s.tableSession)
+  const tableSession = useAppSelector(({ customerSession: s }) => s.tableSession)
   const branchId = tableSession?.branchId
   // QĐ-09: đã yêu cầu tính tiền thì khoá thêm món. Cùng một nguồn sự thật (trạng thái phiên
   // lấy từ backend) với màn Thực đơn và Chi tiết món, nên ba màn không bao giờ nói khác nhau.
@@ -100,7 +99,7 @@ export default function SearchDishPage() {
     JSON.stringify([branchId, query.trim(), ignoreDiacritics, activeFilterId]),
   )
 
-  const quickAdd = useCustomerCartStore((s) => s.quickAdd)
+  const quickAdd = cartActions.quickAdd
 
   const addWithOptionsCheck = useQuickAddDish(goToDishDetail)
 

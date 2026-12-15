@@ -1,7 +1,7 @@
+import { store } from "@/app/store"
 import { useQueryClient } from "@tanstack/react-query"
 import { getDishOptionGroupsByDish } from "@/api/dish-option-groups.api"
 import { qk } from "@/lib/query-keys"
-import { useCustomerSessionStore } from "../store/session.store"
 import type { DishOptionGroup } from "@/types/models"
 
 export function minimumDishOptions(group: DishOptionGroup) {
@@ -12,7 +12,7 @@ export function useQuickAddDish(goToDishDetail: (dishId: string) => void) {
   const queryClient = useQueryClient()
 
   return async (dishId: number, add: () => void) => {
-    const { qrCode, tableSession } = useCustomerSessionStore.getState()
+    const { qrCode, tableSession } = store.getState().customerSession
     const pathname = window.location.pathname
     if (!tableSession) return
 
@@ -28,7 +28,7 @@ export function useQuickAddDish(goToDishDetail: (dishId: string) => void) {
       // The detail page can retry loading the options.
     }
 
-    const current = useCustomerSessionStore.getState()
+    const current = store.getState().customerSession
     const liveSession = queryClient.getQueryData<typeof tableSession>(
       qk.tableSessions.detail(tableSession.id),
     )

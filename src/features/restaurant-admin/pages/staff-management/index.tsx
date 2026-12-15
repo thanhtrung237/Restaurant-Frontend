@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { Plus } from "lucide-react"
@@ -8,7 +9,6 @@ import { useListPagination } from "@/hooks/use-list-pagination"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { useToast } from "@/hooks/use-toast"
 import { ApiError, getErrorMessage } from "@/lib/http"
-import { useAuthStore } from "@/stores/auth.store"
 import {
   useAccountsByRestaurant,
   useBranchesByRestaurant,
@@ -53,8 +53,8 @@ const MANAGER_ROLE_CODE = "MANAGER"
 export default function StaffManagementPage() {
   const navigate = useNavigate()
   const { toast } = useToast()
-  const restaurantId = useAuthStore((s) => s.account?.restaurantId)
-  const currentAccountId = useAuthStore((s) => s.account?.id)
+  const restaurantId = useAppSelector(({ auth: s }) => s.account?.restaurantId)
+  const currentAccountId = useAppSelector(({ auth: s }) => s.account?.id)
 
   const [searchTerm, setSearchTerm] = useState("")
   const [statusFilter, setStatusFilter] = useState<StaffStatusFilter>("ALL")

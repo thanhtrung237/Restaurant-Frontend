@@ -1,4 +1,4 @@
-import { create } from "zustand"
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type { DiscountType, PaymentMethod } from "@/types/enums"
 
 export interface CheckoutLineItem {
@@ -82,19 +82,9 @@ interface CheckoutState {
   qrPaid: boolean
 
   lastInvoice: IssuedInvoice | null
-
-  // ---- actions ----
-  setPaymentMethod: (method: PaymentMethod) => void
-  setCashTendered: (amount: number | null) => void
-  setSelectedPromotion: (promo: any | null) => void
-  setManualDiscount: (discount: ManualDiscountState | null) => void
-  applyManualDiscount: (input: ManualDiscountInput) => ManualDiscountState
-  removeManualDiscount: () => void
-  markQrPaid: () => void
-  resetPaymentState: () => void
 }
 
-export const useCheckoutStore = create<CheckoutState>((set) => ({
+const initialState: CheckoutState = {
   tableSessionId: 1024,
   tableName: "Bàn B01",
   guestCount: 4,
@@ -115,40 +105,43 @@ export const useCheckoutStore = create<CheckoutState>((set) => ({
   qrPaid: false,
 
   lastInvoice: null,
+}
 
-  setPaymentMethod: (method) => set({ paymentMethod: method }),
-
-  setCashTendered: (amount) => set({ cashTendered: amount }),
-
-  setSelectedPromotion: (promo) => set({ selectedPromotion: promo }),
-
-  setManualDiscount: (discount) => set({ manualDiscount: discount }),
-
-  applyManualDiscount: (input) => {
-    // Số tiền sẽ được tính bởi BE
-    const next: ManualDiscountState = {
-      scope: input.scope,
-      type: input.type,
-      value: input.value,
-      reason: input.reason,
-      amount: 0, // BE sẽ tính
-      requiresApproval: false, // BE sẽ quyết định
-    }
-    set({ manualDiscount: next })
-    return next
+export const checkoutSlice = createSlice({
+  name: "checkout",
+  initialState,
+  reducers: {
+    setPaymentMethod: (state, { payload }: PayloadAction<PaymentMethod>) => {
+      state.paymentMethod = payload
+    },
+    setCashTendered: (state, { payload }: PayloadAction<number | null>) => {
+      state.cashTendered = payload
+    },
+    setSelectedPromotion: (
+      state,
+      { payload }: PayloadAction<CheckoutState["selectedPromotion"]>,
+    ) => {
+      state.selectedPromotion = payload
+    },
+    setManualDiscount: (state, { payload }: PayloadAction<ManualDiscountState | null>) => {
+      state.manualDiscount = payload
+    },
+    applyManualDiscount: (state, { payload }: PayloadAction<ManualDiscountInput>) => {
+      state.manualDiscount = { ...payload, amount: 0, requiresApproval: false }
+    },
+    removeManualDiscount: (state) => {
+      state.manualDiscount = null
+    },
+    markQrPaid: (state) => {
+      state.qrPaid = true
+    },
+    resetPaymentState: (state) => {
+      state.manualDiscount = null
+      state.selectedPromotion = null
+      state.paymentMethod = "CASH"
+      state.cashTendered = null
+      state.qrPaid = false
+      state.lastInvoice = null
+    },
   },
-
-  removeManualDiscount: () => set({ manualDiscount: null }),
-
-  markQrPaid: () => set({ qrPaid: true }),
-
-  resetPaymentState: () =>
-    set({
-      manualDiscount: null,
-      selectedPromotion: null,
-      paymentMethod: "CASH",
-      cashTendered: null,
-      qrPaid: false,
-      lastInvoice: null,
-    }),
-}))
+})

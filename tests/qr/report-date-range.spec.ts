@@ -86,9 +86,15 @@ test("keeps report filters and export aligned when resizing the page", async ({ 
   })
   await page.route("**/ws/**", (route) => route.abort())
   await page.route("**/api/v1/**", (route) => {
-    const path = new URL(route.request().url()).pathname
+    const url = new URL(route.request().url())
+    const path = url.pathname
     if (path.endsWith("/reports/export")) {
-      return route.fulfill({ contentType: "text/csv", body: "date,total\n2026-11-26,0" })
+      expect(url.searchParams.get("format")).toBe("xlsx")
+      expect(url.searchParams.get("type")).toBe("HOURLY")
+      return route.fulfill({
+        contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        body: "mock report workbook",
+      })
     }
     const data = path.endsWith("/branches/restaurant/1")
       ? [{ id: 2, name: "Phở Việt Quận 1" }]
@@ -122,10 +128,9 @@ test("keeps report filters and export aligned when resizing the page", async ({ 
   await date.click()
   await expect(page.getByRole("dialog").getByRole("button", { name: "Hôm qua" })).toBeVisible()
   await page.keyboard.press("Escape")
-  await exportButton.click()
   const downloaded = page.waitForEvent("download")
-  await page.getByRole("button", { name: /Xuất CSV/ }).click()
-  expect((await downloaded).suggestedFilename()).toMatch(/^bao-cao-khung-gio-.*\.csv$/)
+  await exportButton.click()
+  expect((await downloaded).suggestedFilename()).toMatch(/^bao-cao-khung-gio-.*\.xlsx$/)
 })
 
 for (const width of [390, 1280]) {

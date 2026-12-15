@@ -1,4 +1,4 @@
-import { useAuthStore } from "@/stores/auth.store"
+import { useAppSelector } from "@/app/store"
 import { useRestaurant } from "@/api/restaurants.api"
 import { cn } from "@/lib/utils"
 
@@ -19,7 +19,7 @@ interface RestaurantBrandProps {
  * Chưa tải xong hoặc chưa có logo thì hiện chữ cái đầu của tên — không để ô trống nhấp nháy.
  */
 export function RestaurantBrand({ size = "sm", className }: RestaurantBrandProps) {
-  const restaurantId = useAuthStore((s) => s.account?.restaurantId)
+  const restaurantId = useAppSelector(({ auth: s }) => s.account?.restaurantId)
   const { data: restaurant } = useRestaurant(restaurantId)
 
   const name = restaurant?.name ?? ""
@@ -52,7 +52,7 @@ export function RestaurantBrand({ size = "sm", className }: RestaurantBrandProps
 
 /** Tên nhà hàng đang đăng nhập — dùng kèm {@link RestaurantBrand}. */
 export function useRestaurantName(): string {
-  const restaurantId = useAuthStore((s) => s.account?.restaurantId)
+  const restaurantId = useAppSelector(({ auth: s }) => s.account?.restaurantId)
   const { data: restaurant } = useRestaurant(restaurantId)
   return restaurant?.name ?? ""
 }

@@ -1,11 +1,10 @@
+import { customerSessionActions, customerOrderActions } from "@/app/store"
 import * as React from "react"
 import { useNavigate, useParams, generatePath } from "react-router-dom"
 import { Star } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useToast } from "@/hooks/use-toast"
 import { CUSTOMER_PATHS } from "@/app/router/paths"
-import { useCustomerOrdersStore } from "@/features/customer/store/orders.store"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
 
 /**
  * Đánh giá dịch vụ
@@ -18,8 +17,8 @@ export default function ReviewPage() {
   const { qrCode } = useParams<{ qrCode: string }>()
   const { toast } = useToast()
 
-  const clearSession = useCustomerSessionStore((s) => s.clearSession)
-  const clearOrders = useCustomerOrdersStore((s) => s.clearAll)
+  const clearSession = customerSessionActions.clearSession
+  const clearOrders = customerOrderActions.clearAll
 
   // Mặc định 4 sao khớp với hình ảnh mockup mẫu
   const [rating, setRating] = React.useState(4)

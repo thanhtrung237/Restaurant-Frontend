@@ -1,3 +1,4 @@
+import { useAppSelector, notificationActions } from "@/app/store"
 import { createElement, useEffect } from "react"
 import { Client } from "@stomp/stompjs"
 import SockJS from "sockjs-client"
@@ -8,8 +9,6 @@ import {
   staffInboxKey,
   type StaffNotification,
 } from "@/api/staff-notifications.api"
-import { useNotificationRing } from "@/stores/notification.store"
-import { useAuthStore } from "@/stores/auth.store"
 import { toast } from "@/hooks/use-toast"
 import { getAccessToken } from "@/lib/auth-token"
 import { qk } from "@/lib/query-keys"
@@ -27,12 +26,12 @@ interface StaffEvent {
 }
 
 export function useStaffWebSocket() {
-  const branchId = useAuthStore((state) => state.branchId)
-  const accountId = useAuthStore((state) => state.account?.id)
-  const restaurantId = useAuthStore((state) => state.account?.restaurantId)
-  const role = useAuthStore((state) => state.role)
+  const branchId = useAppSelector(({ auth: state }) => state.branchId)
+  const accountId = useAppSelector(({ auth: state }) => state.account?.id)
+  const restaurantId = useAppSelector(({ auth: state }) => state.account?.restaurantId)
+  const role = useAppSelector(({ auth: state }) => state.role)
   const queryClient = useQueryClient()
-  const ring = useNotificationRing((state) => state.ring)
+  const ring = notificationActions.ring
 
   useEffect(() => {
     if (accountId == null) return

@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { getStaffPaymentPaths } from "@/app/router/paths/staff-payment.paths"
 import { useCashierWaiter } from "@/hooks/use-cashier-waiter"
 import {
@@ -21,7 +22,6 @@ import { QuantityStepper } from "@/components/common/QuantityStepper"
 import { StickyActionBar } from "@/components/layout/StickyActionBar"
 import { useToast } from "@/hooks/use-toast"
 import { PageHeader } from "@/components/layout/PageHeader"
-import { useAuthStore } from "@/stores/auth.store"
 import { APP_ROLE } from "@/config/roles"
 import {
   WAITER_PATHS,
@@ -76,7 +76,7 @@ export default function AddDishPage({
 }: { takeaway?: boolean; workspace?: DishWorkspace } = {}) {
   const params = useParams<{ orderId: string }>()
   const orderId = workspace ? String(workspace.orderId) : params.orderId
-  const activeBranch = useAuthStore((state) => state.branchId)
+  const activeBranch = useAppSelector(({ auth: state }) => state.branchId)
   return (
     <AddDishForm
       key={takeaway ? `takeaway-${activeBranch}-${orderId ?? "new"}` : orderId}
@@ -99,15 +99,15 @@ function AddDishForm({
   const { toast } = useToast()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const account = useAuthStore((s) => s.account)
-  const activeBranch = useAuthStore((s) => s.branchId)
+  const account = useAppSelector(({ auth: s }) => s.account)
+  const activeBranch = useAppSelector(({ auth: s }) => s.branchId)
 
   const parsedId = Number(orderId)
   const tableSessionId = Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : undefined
   const creatingTakeaway = takeaway && orderId === undefined
   const addingToTakeaway = takeaway && !creatingTakeaway
 
-  const role = useAuthStore((s) => s.role)
+  const role = useAppSelector(({ auth: s }) => s.role)
   const { allowed: canAlsoServe } = useCashierWaiter()
   /**
    * Nút "Quay lại" ở đây nói rõ "Về Order chi tiết", nên fallback cũng phải là Order chi tiết

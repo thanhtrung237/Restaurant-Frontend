@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { useEffect, useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { FileText, Sparkles } from "lucide-react"
@@ -16,7 +17,6 @@ import { APP_ROLE } from "@/config/roles"
 import { getErrorMessage } from "@/lib/http"
 import { qk } from "@/lib/query-keys"
 import { cn } from "@/lib/utils"
-import { useAuthStore } from "@/stores/auth.store"
 import type { AnomalyInvestigation, InvestigationWindow } from "@/types/models"
 
 const verdicts = {
@@ -155,7 +155,7 @@ function InvestigationResult({
   result: NonNullable<AnomalyInvestigation["result"]>
   invoiceId?: unknown
 }) {
-  const role = useAuthStore((s) => s.role)
+  const role = useAppSelector(({ auth: s }) => s.role)
   const detailPath =
     role === APP_ROLE.RESTAURANT_ADMIN
       ? RESTAURANT_ADMIN_PATHS.INVOICE_DETAILS

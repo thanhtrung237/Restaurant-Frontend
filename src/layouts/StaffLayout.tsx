@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import * as React from "react"
 import { Outlet, useLocation, useNavigate } from "react-router-dom"
 import { MoreHorizontal, Building2, PanelLeftClose, PanelLeftOpen } from "lucide-react"
@@ -8,7 +9,6 @@ import { MobileHeader } from "@/components/layout/MobileHeader"
 import { NotificationBell } from "@/components/layout/NotificationBell"
 import { BottomNav, type BottomNavItem } from "@/components/layout/BottomNav"
 import { BranchSwitcher } from "@/components/layout/BranchSwitcher"
-import { useAuthStore } from "@/stores/auth.store"
 import { useCashierWaiter } from "@/hooks/use-cashier-waiter"
 import {
   BOTTOM_NAV_MORE_KEY,
@@ -62,8 +62,8 @@ export default function StaffLayout() {
 function StaffLayoutInner() {
   const navigate = useNavigate()
   const location = useLocation()
-  const role = useAuthStore((s) => s.role)
-  const branchId = useAuthStore((s) => s.branchId)
+  const role = useAppSelector(({ auth: s }) => s.role)
+  const branchId = useAppSelector(({ auth: s }) => s.branchId)
   const desktopSidebar = React.useSyncExternalStore(subscribeToDesktopSidebar, isDesktopSidebar)
   const [sidebarExpanded, setSidebarExpanded] = React.useState<boolean | null>(null)
   const isSidebarExpanded = sidebarExpanded ?? desktopSidebar

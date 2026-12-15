@@ -1,10 +1,10 @@
+import { useAppSelector } from "@/app/store"
 import * as React from "react"
 import { ChevronLeft, LogOut } from "lucide-react"
 import { NotificationBell } from "@/components/layout/NotificationBell"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { BranchSwitcher } from "@/components/layout/BranchSwitcher"
 import { useLogout } from "@/features/auth/hooks/useLogout"
-import { useAuthStore } from "@/stores/auth.store"
 import { cn } from "@/lib/utils"
 
 export interface MobileHeaderProps {
@@ -106,7 +106,7 @@ function AppMobileHeader({
   rightActions,
   className,
 }: Pick<MobileHeaderProps, "title" | "subtitle" | "headerActions" | "rightActions" | "className">) {
-  const account = useAuthStore((s) => s.account)
+  const account = useAppSelector(({ auth: s }) => s.account)
   const { logout, isLoggingOut } = useLogout()
 
   const initials =

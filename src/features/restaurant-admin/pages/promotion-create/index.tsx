@@ -1,6 +1,6 @@
+import { useAppSelector } from "@/app/store"
 import { useNavigate } from "react-router-dom"
 import { useToast } from "@/hooks/use-toast"
-import { useAuthStore } from "@/stores/auth.store"
 import { RESTAURANT_ADMIN_PATHS } from "@/app/router/paths"
 import { PromotionForm } from "./components/PromotionForm"
 import { useCreatePromotion } from "@/api/promotions.api"
@@ -17,7 +17,7 @@ export default function PromotionCreatePage({
 }: PromotionCreatePageProps = {}) {
   const navigate = useNavigate()
   const { toast } = useToast()
-  const user = useAuthStore((s) => s.account)
+  const user = useAppSelector(({ auth: s }) => s.account)
   const restaurantId = user?.restaurantId
 
   const createMutation = useCreatePromotion()

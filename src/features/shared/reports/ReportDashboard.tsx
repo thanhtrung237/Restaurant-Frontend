@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import * as React from "react"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { useToast } from "@/hooks/use-toast"
@@ -9,7 +10,6 @@ import { BranchCompareTab } from "./components/BranchCompareTab"
 import { BRANCH_COMPARE_METRICS, type BranchCompareMetric } from "./branch-metrics"
 import { DateRangePicker } from "@/components/ui/date-range-picker"
 import { HourlyTimePicker } from "./components/HourlyTimePicker"
-import { useAuthStore } from "@/stores/auth.store"
 import { useBranchesByRestaurant } from "@/api/branches.api"
 import { downloadReportFile } from "@/api/reports.api"
 import { getErrorMessage } from "@/lib/http"
@@ -47,7 +47,7 @@ export function ReportDashboard({
   canExport = true,
 }: ReportDashboardProps = {}) {
   const { toast } = useToast()
-  const { account, role, branchId } = useAuthStore()
+  const { account, role, branchId } = useAppSelector((state) => state.auth)
   const [currentTab, setCurrentTab] = React.useState<string>("daily")
   const [selectedBranchIds, setSelectedBranchIds] = React.useState<number[]>([])
 
@@ -118,13 +118,13 @@ export function ReportDashboard({
 
   const [isExporting, setIsExporting] = React.useState<boolean>(false)
 
-  const handleExport = async (format: "xlsx" | "csv" = "xlsx") => {
+  const handleExport = async () => {
     try {
       setIsExporting(true)
       const tabTitle = TAB_HEADER_META[currentTab]?.title || "Báo cáo"
       toast({
         title: "Đang xuất báo cáo",
-        description: `Hệ thống đang chuẩn bị dữ liệu [${tabTitle}] và tạo file ${format.toUpperCase()}...`,
+        description: `Hệ thống đang tạo file Excel cho báo cáo [${tabTitle}]...`,
       })
 
       const type =
@@ -139,7 +139,6 @@ export function ReportDashboard({
 
       await downloadReportFile({
         type,
-        format,
         branchIds: selectedBranchIds,
         restaurantId,
         from,
@@ -149,7 +148,7 @@ export function ReportDashboard({
 
       toast({
         title: "Xuất báo cáo thành công",
-        description: `Đã tải xuống file báo cáo [${tabTitle}] (.${format}).`,
+        description: `Đã tải xuống file Excel cho báo cáo [${tabTitle}].`,
       })
     } catch (error) {
       toast({

@@ -1,3 +1,4 @@
+import { useAppSelector, customerSessionActions, customerPaymentActions } from "@/app/store"
 import * as React from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { Check, Home } from "lucide-react"
@@ -5,8 +6,6 @@ import { Button } from "@/components/ui/button"
 import { CUSTOMER_BASE } from "@/app/router/paths/customer.paths"
 import { useInvoiceBySession } from "@/api/invoices.api"
 import { formatInvoicePaidAt } from "@/features/shared/invoices/invoice-filters"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
-import { useCustomerPaymentStore } from "@/features/customer/store/payment.store"
 import { formatVnd } from "@/features/customer/lib/pricing"
 
 /**
@@ -21,16 +20,18 @@ import { formatVnd } from "@/features/customer/lib/pricing"
 export default function PaymentSuccessPage() {
   const navigate = useNavigate()
   const { qrCode } = useParams<{ qrCode: string }>()
-  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
+  const tableSession = useAppSelector(({ customerSession: s }) =>
+    s.qrCode === qrCode ? s.tableSession : null,
+  )
   const tableName = tableSession?.tableName || "Bàn"
   const { data: invoice } = useInvoiceBySession(tableSession?.id, { staleTime: 0 })
   const isSettled = invoice?.status === "PAID" || invoice?.status === "ISSUED"
   const paidAtLabel = isSettled ? formatInvoicePaidAt(invoice) : "—"
 
-  const paymentAmount = useCustomerPaymentStore((s) => s.amount)
-  const paymentMethod = useCustomerPaymentStore((s) => s.method)
-  const clearSession = useCustomerSessionStore((s) => s.clearSession)
-  const resetPayment = useCustomerPaymentStore((s) => s.reset)
+  const paymentAmount = useAppSelector(({ customerPayment: s }) => s.amount)
+  const paymentMethod = useAppSelector(({ customerPayment: s }) => s.method)
+  const clearSession = customerSessionActions.clearSession
+  const resetPayment = customerPaymentActions.reset
 
   const paymentMethodLabel = React.useMemo(() => {
     switch (paymentMethod) {

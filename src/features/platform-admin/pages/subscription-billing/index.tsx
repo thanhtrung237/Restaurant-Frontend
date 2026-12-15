@@ -1,3 +1,4 @@
+import { downloadExcel } from "@/lib/export-excel"
 import { useState, useMemo } from "react"
 import { Download, Plus, Check, TrendingUp, AlertCircle, Clock, CheckCircle2 } from "lucide-react"
 
@@ -158,29 +159,24 @@ export default function SubscriptionBillingPage() {
     })
   }, [restaurants])
 
-  const handleExportInvoice = () => {
-    toast({
-      variant: "success",
-      title: "Xuất dữ liệu hóa đơn",
-      description: "Đang tải xuống báo cáo thanh toán subscription...",
-    })
-    // Dummy download
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      "ID,Nha Hang,Ma,Goi,Chu Ky,Gia Han,So Tien,Trang Thai\n" +
-      billings
-        .map(
-          (b) =>
-            `${b.id},"${b.restaurantName}",${b.code},${b.plan},${b.cycle},${b.renewalDate},"${b.amount}",${b.status}`,
-        )
-        .join("\n")
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement("a")
-    link.setAttribute("href", encodedUri)
-    link.setAttribute("download", "subscription_billing_report.csv")
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+  const handleExportInvoice = async () => {
+    const header = ["ID", "Nhà hàng", "Mã", "Gói", "Chu kỳ", "Gia hạn", "Số tiền", "Trạng thái"]
+    const rows = billings.map((billing) => [
+      billing.id,
+      billing.restaurantName,
+      billing.code,
+      billing.plan,
+      billing.cycle,
+      billing.renewalDate,
+      billing.amount,
+      billing.status,
+    ])
+
+    try {
+      await downloadExcel("subscription_billing_report", "Thanh toán", header, rows)
+    } catch {
+      toast({ variant: "danger", title: "Không thể xuất báo cáo thanh toán." })
+    }
   }
 
   const handleEditPlan = (plan: Plan) => {

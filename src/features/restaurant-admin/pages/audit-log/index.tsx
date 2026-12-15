@@ -1,9 +1,9 @@
+import { useAppSelector } from "@/app/store"
 import { useMemo, useState } from "react"
 import { Download } from "lucide-react"
 import { HeaderOverflowMenu, type OverflowMenuAction } from "@/components/layout/HeaderOverflowMenu"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
-import { useAuthStore } from "@/stores/auth.store"
 import { APP_ROLE } from "@/config/roles"
 import {
   useAccountsByRestaurant,
@@ -40,7 +40,7 @@ const EXPORT_TOOLTIP = "Chưa hỗ trợ"
  * - Loại thao tác lọc phía client: `GET /audit-logs` chưa có tham số `actionType`.
  */
 export default function AuditLogPage() {
-  const restaurantId = useAuthStore((s) => s.account?.restaurantId)
+  const restaurantId = useAppSelector(({ auth: s }) => s.account?.restaurantId)
 
   const [selectedAction, setSelectedAction] = useState<AuditActionFilter>("ALL")
   const [selectedPerformer, setSelectedPerformer] = useState<AuditPerformerFilter>("ALL")
@@ -63,7 +63,7 @@ export default function AuditLogPage() {
    * Quan ly chi nhanh cung mo man nay (route /branch-manager/audit-log), goi se an 403 —
    * dung Bang 4.3 nhung khong duoc de no thanh loi tren man hinh, nen khong goi.
    */
-  const role = useAuthStore((s) => s.role)
+  const role = useAppSelector(({ auth: s }) => s.role)
   const canReadAccounts = role === APP_ROLE.RESTAURANT_ADMIN
   const accountsQuery = useAccountsByRestaurant(canReadAccounts ? restaurantId : undefined)
 

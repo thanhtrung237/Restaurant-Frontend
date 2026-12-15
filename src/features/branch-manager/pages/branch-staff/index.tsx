@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { useLayoutEffect, useRef, useState } from "react"
 import { MoreHorizontal, Pencil, Plus, Search, Shield, UserMinus } from "lucide-react"
 import {
@@ -35,7 +36,6 @@ import { getErrorMessage } from "@/lib/http"
 import { formatDateForDisplay } from "@/lib/promotion-format"
 import { StaffDirectoryTable } from "@/features/restaurant-admin/pages/staff-management/components/StaffTable"
 import { initialsOf } from "@/features/restaurant-admin/pages/staff-management/lib"
-import { useAuthStore } from "@/stores/auth.store"
 import { BranchStaffDialog } from "./BranchStaffDialog"
 import { BranchStaffProfileForm } from "./BranchStaffProfileForm"
 
@@ -46,8 +46,8 @@ const roleNames: Record<string, string> = {
 }
 
 export default function BranchStaffPage() {
-  const branchId = useAuthStore((state) => state.branchId)
-  const accountId = useAuthStore((state) => state.account?.id)
+  const branchId = useAppSelector(({ auth: state }) => state.branchId)
+  const accountId = useAppSelector(({ auth: state }) => state.account?.id)
   if (branchId == null)
     return <PageHeader title="Nhân viên chi nhánh" subtitle="Chọn chi nhánh để tiếp tục." />
   return <BranchStaff key={`${accountId}:${branchId}`} branchId={branchId} />

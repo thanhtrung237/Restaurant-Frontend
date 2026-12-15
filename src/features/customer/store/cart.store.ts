@@ -1,5 +1,6 @@
-import { create } from "zustand"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
+import type { AppStore } from "@/app/store"
+import type { CustomerSessionState } from "./session.store"
 
 /**
  * Giỏ hàng chưa gửi bếp được lưu tạm trên trình duyệt theo phiên bàn.
@@ -29,29 +30,17 @@ export interface CartLine {
   promotionDiscountAmount?: number
 }
 
-type CartScope = Pick<
-  ReturnType<typeof useCustomerSessionStore.getState>,
-  "qrCode" | "tableSession"
+type CartScope = Pick<CustomerSessionState, "qrCode" | "tableSession">
+type QuickAddItem = Pick<
+  CartLine,
+  | "dishId"
+  | "name"
+  | "imageUrl"
+  | "unitPrice"
+  | "promotionId"
+  | "promotionName"
+  | "promotionDiscountAmount"
 >
-
-interface CustomerCartState {
-  items: CartLine[]
-  /** Thêm 1 dòng mới vào giỏ (luôn tạo dòng mới — dùng cho cả "thêm nhanh" và "thêm từ chi tiết món") */
-  addLine: (line: Omit<CartLine, "cartItemId">) => void
-  /** Thêm nhanh từ danh sách thực đơn (không tuỳ chọn): gộp số lượng nếu đã có đúng món này ở dạng mặc định */
-  quickAdd: (item: {
-    dishId: string
-    name: string
-    imageUrl?: string
-    unitPrice: number
-    promotionId?: number
-    promotionName?: string
-    promotionDiscountAmount?: number
-  }) => void
-  updateQuantity: (cartItemId: string, quantity: number) => void
-  removeLine: (cartItemId: string) => void
-  clear: (scope?: CartScope) => void
-}
 
 function genCartItemId() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -121,127 +110,121 @@ function readSavedCart(key: string | null): SavedCart | null {
   return null
 }
 
-let cartStorageKey = getCartStorageKey(useCustomerSessionStore.getState())
-const initialCart = readSavedCart(cartStorageKey)
-let expiresAt = initialCart?.expiresAt ?? null
-let expiryTimer: ReturnType<typeof setTimeout> | undefined
+const initialState: { items: CartLine[] } = { items: [] }
 
-function scheduleCartExpiry(nextExpiry: number | null) {
-  clearTimeout(expiryTimer)
-  expiresAt = nextExpiry
-  if (nextExpiry !== null) {
-    expiryTimer = setTimeout(() => restoreCart(), Math.max(0, nextExpiry - Date.now()))
+export const customerCartSlice = createSlice({
+  name: "customerCart",
+  initialState,
+  reducers: {
+    replaceItems: (_state, { payload }: PayloadAction<CartLine[]>) => ({ items: payload }),
+    addLine: (state, { payload }: PayloadAction<CartLine>) => {
+      state.items.push(payload)
+    },
+    quickAdd: (state, { payload }: PayloadAction<CartLine>) => {
+      const existing = state.items.find(
+        (line) => line.dishId === payload.dishId && !line.optionsSummary && !line.note,
+      )
+      if (existing) existing.quantity += 1
+      else state.items.push(payload)
+    },
+    updateQuantity: (
+      state,
+      {
+        payload: { cartItemId, quantity },
+      }: PayloadAction<{ cartItemId: string; quantity: number }>,
+    ) => {
+      if (quantity <= 0) {
+        state.items = state.items.filter((line) => line.cartItemId !== cartItemId)
+      } else {
+        const line = state.items.find((item) => item.cartItemId === cartItemId)
+        if (line) line.quantity = quantity
+      }
+    },
+    removeLine: (state, { payload }: PayloadAction<string>) => {
+      state.items = state.items.filter((line) => line.cartItemId !== payload)
+    },
+  },
+})
+
+/** Coordinates persistence outside the reducers and keeps snapshots scoped to the active table. */
+export function setupCartStorage(store: AppStore) {
+  const actions = customerCartSlice.actions
+  let session = store.getState().customerSession
+  let storageKey = getCartStorageKey(session)
+  let expiresAt: number | null = null
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined
+
+  function scheduleExpiry(next: number | null) {
+    clearTimeout(expiryTimer)
+    expiresAt = next
+    if (next !== null) expiryTimer = setTimeout(restore, Math.max(0, next - Date.now()))
   }
-}
 
-function restoreCart() {
-  const saved = readSavedCart(cartStorageKey)
-  scheduleCartExpiry(saved?.expiresAt ?? null)
-  useCustomerCartStore.setState({ items: saved?.items ?? [] })
-}
-
-function saveCart(items: CartLine[]) {
-  if (cartStorageKey === null) return
-  if (items.length === 0) {
-    removeSavedCart(cartStorageKey)
-    scheduleCartExpiry(null)
-    return
+  function restore() {
+    const snapshot = readSavedCart(storageKey)
+    scheduleExpiry(snapshot?.expiresAt ?? null)
+    store.dispatch(actions.replaceItems(snapshot?.items ?? []))
   }
 
-  const nextExpiry = Date.now() + CART_TTL_MS
-  try {
-    localStorage.setItem(cartStorageKey, JSON.stringify({ items, expiresAt: nextExpiry }))
-    scheduleCartExpiry(nextExpiry)
-  } catch {
-    removeSavedCart(cartStorageKey)
-    scheduleCartExpiry(null)
+  function save() {
+    if (storageKey === null) return
+    const { items } = store.getState().customerCart
+    if (items.length === 0) {
+      removeSavedCart(storageKey)
+      scheduleExpiry(null)
+      return
+    }
+    const nextExpiry = Date.now() + CART_TTL_MS
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ items, expiresAt: nextExpiry }))
+      scheduleExpiry(nextExpiry)
+    } catch {
+      removeSavedCart(storageKey)
+      scheduleExpiry(null)
+    }
   }
-}
 
-export const useCustomerCartStore = create<CustomerCartState>((set) => {
-  const updateItems = (update: (items: CartLine[]) => CartLine[]) =>
-    set((state) => {
-      const items = update(expiresAt !== null && expiresAt <= Date.now() ? [] : state.items)
-      saveCart(items)
-      return { items }
+  function update(action: ReturnType<(typeof actions)[keyof typeof actions]>) {
+    if (expiresAt !== null && expiresAt <= Date.now()) restore()
+    store.dispatch(action)
+    save()
+  }
+
+  restore()
+  store.subscribe(() => {
+    const previous = session
+    session = store.getState().customerSession
+    if (previous === session) return
+
+    const nextKey = getCartStorageKey(session)
+    if (nextKey === storageKey) return
+    if (storageKey !== null && (nextKey === null || session.qrCode === previous.qrCode)) {
+      removeSavedCart(storageKey)
+    }
+    storageKey = nextKey
+    restore()
+  })
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", (event) => {
+      if (storageKey !== null && (event.key === storageKey || event.key === null)) restore()
     })
+  }
 
   return {
-    items: initialCart?.items ?? [],
-
-    addLine: (line) => updateItems((items) => [...items, { ...line, cartItemId: genCartItemId() }]),
-
-    quickAdd: ({
-      dishId,
-      name,
-      imageUrl,
-      unitPrice,
-      promotionId,
-      promotionName,
-      promotionDiscountAmount,
-    }) =>
-      updateItems((items) => {
-        // Chỉ gộp vào dòng mặc định (không có optionsSummary/note) của đúng món này
-        const existing = items.find((i) => i.dishId === dishId && !i.optionsSummary && !i.note)
-
-        if (existing) {
-          return items.map((i) =>
-            i.cartItemId === existing.cartItemId ? { ...i, quantity: i.quantity + 1 } : i,
-          )
-        }
-        return [
-          ...items,
-          {
-            cartItemId: genCartItemId(),
-            dishId,
-            name,
-            imageUrl,
-            unitPrice,
-            quantity: 1,
-            promotionId,
-            promotionName,
-            promotionDiscountAmount,
-          },
-        ]
-      }),
-
-    updateQuantity: (cartItemId, quantity) =>
-      updateItems((items) =>
-        quantity <= 0
-          ? items.filter((i) => i.cartItemId !== cartItemId)
-          : items.map((i) => (i.cartItemId === cartItemId ? { ...i, quantity } : i)),
-      ),
-
-    removeLine: (cartItemId) =>
-      updateItems((items) => items.filter((i) => i.cartItemId !== cartItemId)),
-
-    clear: (scope) => {
-      const key = scope ? getCartStorageKey(scope) : cartStorageKey
-      if (key === cartStorageKey) updateItems(() => [])
+    addLine: (item: Omit<CartLine, "cartItemId">) =>
+      update(actions.addLine({ ...item, cartItemId: genCartItemId() })),
+    quickAdd: (item: QuickAddItem) =>
+      update(actions.quickAdd({ ...item, cartItemId: genCartItemId(), quantity: 1 })),
+    updateQuantity: (cartItemId: string, quantity: number) =>
+      update(actions.updateQuantity({ cartItemId, quantity })),
+    removeLine: (cartItemId: string) => update(actions.removeLine(cartItemId)),
+    clear: (scope?: CartScope) => {
+      const key = scope ? getCartStorageKey(scope) : storageKey
+      if (key === storageKey) update(actions.replaceItems([]))
       else if (key !== null) removeSavedCart(key)
     },
   }
-})
-
-scheduleCartExpiry(expiresAt)
-
-useCustomerSessionStore.subscribe((state, previous) => {
-  const nextKey = getCartStorageKey(state)
-  if (nextKey === cartStorageKey) return
-
-  if (cartStorageKey !== null && (nextKey === null || state.qrCode === previous.qrCode)) {
-    removeSavedCart(cartStorageKey)
-  }
-  cartStorageKey = nextKey
-  restoreCart()
-})
-
-if (typeof window !== "undefined") {
-  window.addEventListener("storage", (event) => {
-    if (cartStorageKey !== null && (event.key === cartStorageKey || event.key === null)) {
-      restoreCart()
-    }
-  })
 }
 
 /** Số dòng khác nhau trong giỏ (KHÔNG phải tổng số lượng) — dùng cho badge "Xem giỏ hàng" */

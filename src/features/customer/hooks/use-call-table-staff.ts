@@ -1,5 +1,5 @@
+import { useAppSelector } from "@/app/store"
 import { useCallStaff } from "@/api/table-sessions.api"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
 import { useToast } from "@/hooks/use-toast"
 import { getGuestCredential } from "@/lib/guest-credential"
 
@@ -8,7 +8,7 @@ const callableStatuses = new Set(["WAITING_FOR_OPEN", "SERVING", "WAITING_FOR_PA
 export function useCallTableStaff(qrCode?: string) {
   const { toast } = useToast()
   const mutation = useCallStaff()
-  const session = useCustomerSessionStore((state) =>
+  const session = useAppSelector(({ customerSession: state }) =>
     state.qrCode === qrCode ? state.tableSession : null,
   )
   const canCallStaff = Boolean(

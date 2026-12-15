@@ -1,7 +1,7 @@
+import { useAppSelector } from "@/app/store"
 import { Outlet, useParams } from "react-router-dom"
 import { useTableSession } from "@/api/table-sessions.api"
 import { getGuestCredential } from "@/lib/guest-credential"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
 import { useCustomerWebSocket } from "@/hooks/use-customer-websocket"
 
 /**
@@ -15,10 +15,10 @@ import { useCustomerWebSocket } from "@/hooks/use-customer-websocket"
  */
 export default function CustomerLayout() {
   const { qrCode } = useParams()
-  const session = useCustomerSessionStore((state) =>
+  const session = useAppSelector(({ customerSession: state }) =>
     state.qrCode === qrCode ? state.tableSession : null,
   )
-  const sessionToken = useCustomerSessionStore((state) => state.sessionToken)
+  const sessionToken = useAppSelector(({ customerSession: state }) => state.sessionToken)
   const sessionId = getGuestCredential()?.sessionId === session?.id ? session?.id : undefined
   const { data: currentSession } = useTableSession(sessionId)
   useCustomerWebSocket(

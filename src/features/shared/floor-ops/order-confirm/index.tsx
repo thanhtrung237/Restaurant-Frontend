@@ -1,9 +1,9 @@
+import { useAppSelector } from "@/app/store"
 import { CheckCircle2, Clock, XCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { useToast } from "@/hooks/use-toast"
 import { PageHeader } from "@/components/layout/PageHeader"
-import { useAuthStore } from "@/stores/auth.store"
 import { useOrdersByBranch, useConfirmOrder, useCancelOrder } from "@/features/shared/floor-ops/api"
 import { ORDER_DETAIL_STATUS_LABEL } from "@/types/enums"
 import type { Order } from "@/types/models"
@@ -18,7 +18,7 @@ import type { Order } from "@/types/models"
  */
 export default function OrderConfirmPage() {
   const { toast } = useToast()
-  const branchId = useAuthStore((s) => s.branchId)
+  const branchId = useAppSelector(({ auth: s }) => s.branchId)
 
   // Fetch pending orders với auto-refresh 1 giây
   const { data: orders = [], isLoading } = useOrdersByBranch(branchId ?? undefined, "PENDING", {

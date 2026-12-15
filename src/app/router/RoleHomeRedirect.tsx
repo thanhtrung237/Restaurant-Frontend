@@ -1,5 +1,5 @@
+import { useAppSelector } from "@/app/store"
 import { Navigate } from "react-router-dom"
-import { useAuthStore } from "@/stores/auth.store"
 import { APP_ROLE, type AppRole } from "@/config/roles"
 import {
   AUTH_PATHS,
@@ -26,8 +26,8 @@ export const ROLE_HOME: Record<AppRole, string> = {
  * Chưa đăng nhập -> trang đăng nhập. Đã đăng nhập -> trang chủ đúng theo role hiện tại.
  */
 export default function RoleHomeRedirect() {
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
-  const role = useAuthStore((s) => s.role)
+  const isAuthenticated = useAppSelector(({ auth: s }) => s.isAuthenticated)
+  const role = useAppSelector(({ auth: s }) => s.role)
 
   if (!isAuthenticated || !role) {
     return <Navigate to={isPlatformHost() ? AUTH_PATHS.PLATFORM_LOGIN : AUTH_PATHS.LOGIN} replace />

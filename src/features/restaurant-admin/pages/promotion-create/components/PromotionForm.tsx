@@ -1,10 +1,10 @@
+import { useAppSelector } from "@/app/store"
 import React, { useState, useEffect, useMemo } from "react"
 import { Sparkles, ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { StickyActionBar } from "@/components/layout/StickyActionBar"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { useToast } from "@/hooks/use-toast"
-import { useAuthStore } from "@/stores/auth.store"
 import { useBranchesByRestaurant } from "@/api/branches.api"
 import { useCategoriesByRestaurant } from "@/api/categories.api"
 import { useDishesByRestaurant } from "@/api/dishes.api"
@@ -70,7 +70,7 @@ export const PromotionForm: React.FC<PromotionFormProps> = ({
   currentUsageCount,
 }) => {
   const { toast } = useToast()
-  const user = useAuthStore((s) => s.account)
+  const user = useAppSelector(({ auth: s }) => s.account)
   const restaurantId = user?.restaurantId
 
   const { data: branchesData, isLoading: isLoadingBranches } = useBranchesByRestaurant(restaurantId)

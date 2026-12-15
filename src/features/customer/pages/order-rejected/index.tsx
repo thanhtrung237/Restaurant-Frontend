@@ -1,9 +1,9 @@
+import { useAppSelector } from "@/app/store"
 import { useNavigate, useParams, generatePath } from "react-router-dom"
 import { X, Info, Phone, Store } from "lucide-react"
 import { CUSTOMER_PATHS } from "@/app/router/paths"
 import { getGuestVenueName, useGuestTable } from "@/features/customer/api/guest-access.api"
 import { useCallTableStaff } from "@/features/customer/hooks/use-call-table-staff"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
 
 /**
  * Chưa thể gọi món / Từ chối
@@ -16,7 +16,9 @@ export default function OrderRejectedPage() {
   const { qrCode } = useParams<{ qrCode: string }>()
   const { callStaff, canCallStaff, isCallingStaff } = useCallTableStaff(qrCode)
 
-  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
+  const tableSession = useAppSelector(({ customerSession: s }) =>
+    s.qrCode === qrCode ? s.tableSession : null,
+  )
   const { data: tableInfo } = useGuestTable(tableSession?.branchId, qrCode)
   const tableName = tableInfo?.tableName || tableSession?.tableName || "Bàn"
 

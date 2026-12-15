@@ -283,6 +283,47 @@ test("staff table map sees a session opened at another terminal", async ({ page 
   await expect(page.getByRole("button", { name: /Bàn realtime.*Đang phục vụ/ })).toBeVisible()
 })
 
+test("staff can see a canceled dish in its round without charging for it", async ({ page }) => {
+  await staff(page, "BRANCH_MANAGER")
+  const socket = await mockSocket(page)
+  let canceled = false
+  const served = {
+    ...detail,
+    id: 32,
+    orderId: 21,
+    dishName: "Gỏi cuốn",
+    price: 49000,
+    status: "SERVED",
+  }
+  await mockApi(page, {
+    "/tables/branch/2": () => [{ ...table, status: "OCCUPIED" }],
+    "/order-details/session/12": () => [
+      { ...detail, status: canceled ? "CANCELLED" : "PENDING", isBillable: !canceled },
+      served,
+    ],
+    "/table-sessions/12/bill-preview": () => ({
+      grandTotal: served.price + (canceled ? 0 : detail.price),
+    }),
+  })
+  await mockSessionRefresh(page, "staff-realtime-test")
+  await page.goto("/branch-manager/table-map")
+  await page.getByRole("button", { name: /Bàn realtime.*Đang phục vụ/ }).click()
+  const pane = page.getByRole("complementary", { name: "Đơn món tại bàn" })
+  const round = pane.locator("#order-round-20")
+  await expect(round.getByRole("button", { name: "Hủy món" })).toBeVisible()
+  await socket.waitFor(branchTopic)
+
+  canceled = true
+  socket.publish(branchTopic, { tableSessionId: 12 })
+
+  await expect(round.getByText(dish.dishName, { exact: true })).toBeVisible()
+  await expect(round.getByText("Huỷ trước khi vào bếp · Không tính tiền")).toBeVisible()
+  await expect(round.getByRole("button", { name: "Hủy món" })).toHaveCount(0)
+  await expect(pane.getByText("Tạm tính", { exact: true }).locator("..")).toContainText(
+    /49\.000\s*₫/,
+  )
+})
+
 test("kitchen receives a dish from another terminal", async ({ page }) => {
   await staff(page, "BRANCH_MANAGER")
   const socket = await mockSocket(page)

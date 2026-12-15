@@ -1,7 +1,7 @@
+import { useAppSelector } from "@/app/store"
 import { useStaffWebSocket } from "@/hooks/use-staff-websocket"
 import { Outlet, NavLink } from "react-router-dom"
 import { LayoutDashboard, Building2, ClipboardList, LogOut, Diamond } from "lucide-react"
-import { useAuthStore } from "@/stores/auth.store"
 import { useLogout } from "@/features/auth/hooks/useLogout"
 
 interface NavItem {
@@ -23,7 +23,7 @@ const navItems: NavItem[] = [
  */
 export default function PlatformLayout() {
   useStaffWebSocket()
-  const account = useAuthStore((s) => s.account)
+  const account = useAppSelector(({ auth: s }) => s.account)
   const { logout, isLoggingOut } = useLogout()
 
   return (

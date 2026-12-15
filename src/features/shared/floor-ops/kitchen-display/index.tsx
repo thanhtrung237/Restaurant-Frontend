@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { formatDuration, kitchenWaitTone } from "@/lib/format-duration"
 import * as React from "react"
 import { useBranchOperationalPermissions } from "@/api/operational-permissions.api"
@@ -5,7 +6,6 @@ import { Link, useLocation, useSearchParams } from "react-router-dom"
 import { SearchInput } from "@/components/common/SearchInput"
 import { useToast } from "@/hooks/use-toast"
 import { PageHeader } from "@/components/layout/PageHeader"
-import { useAuthStore } from "@/stores/auth.store"
 import { cn } from "@/lib/utils"
 import { Minus, Plus, Scale, X } from "lucide-react"
 import { format } from "date-fns"
@@ -353,12 +353,12 @@ export default function KitchenDisplayPage() {
     Number.isSafeInteger(targetOrder) &&
     targetOrder > 0
 
-  const branchId = useAuthStore((s) => s.branchId)
+  const branchId = useAppSelector(({ auth: s }) => s.branchId)
   const access = useBranchOperationalPermissions(branchId)
   const canConfirm = access.can("CONFIRM_ORDER")
   const canServe = access.can("SERVE_ORDER")
   const canWeigh = access.can("WEIGH_ORDER")
-  const role = useAuthStore((s) => s.role)
+  const role = useAppSelector(({ auth: s }) => s.role)
 
   const [mobileSelection, setMobileSelection] = React.useState<{
     key: string | null

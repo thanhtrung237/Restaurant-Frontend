@@ -1,7 +1,7 @@
+import { useAppSelector } from "@/app/store"
 import { qk } from "@/lib/query-keys"
 import { useQuery } from "@tanstack/react-query"
 import { apiGet } from "@/lib/http"
-import { useAuthStore } from "@/stores/auth.store"
 
 export type OperationalPermission =
   | "RESERVE_TABLE"
@@ -28,7 +28,7 @@ const root = qk.operationalPermissions.all
 const endpoint = "/operational-permissions"
 
 export function useEmployeeOperationalPermissions(employeeId?: number) {
-  const account = useAuthStore((state) => state.account)
+  const account = useAppSelector(({ auth: state }) => state.account)
   return useQuery({
     queryKey: [...root, "employee", account?.id, account?.restaurantId, employeeId],
     queryFn: () => apiGet<BranchPermissions[]>(`${endpoint}/employees/${employeeId}`),
@@ -37,8 +37,8 @@ export function useEmployeeOperationalPermissions(employeeId?: number) {
 }
 
 export function useBranchOperationalPermissions(branchId?: number | null) {
-  const account = useAuthStore((state) => state.account)
-  const role = useAuthStore((state) => state.role)
+  const account = useAppSelector(({ auth: state }) => state.account)
+  const role = useAppSelector(({ auth: state }) => state.role)
   const query = useQuery({
     queryKey: [...root, "branch", account?.id, account?.restaurantId, branchId],
     queryFn: () => apiGet<OperationalPermission[]>(`${endpoint}/branches/${branchId}/me`),

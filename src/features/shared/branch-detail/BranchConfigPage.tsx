@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { BranchGeofenceConfig } from "./components/BranchGeofenceConfig"
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
@@ -11,7 +12,6 @@ import {
   useUpdateBranchAdminConfig,
 } from "@/api/branches.api"
 import { useOpenSessionsByBranch } from "@/api/table-sessions.api"
-import { useAuthStore } from "@/stores/auth.store"
 import { APP_ROLE } from "@/config/roles"
 import { getErrorMessage } from "@/lib/http"
 import { BranchConfigManagerTab } from "./components/BranchConfigManagerTab"
@@ -57,7 +57,7 @@ function blankToNull(value: string): string | null {
  */
 export function BranchConfigPage({ branchId }: BranchConfigPageProps) {
   const { toast } = useToast()
-  const userRole = useAuthStore((state) => state.role)
+  const userRole = useAppSelector(({ auth: state }) => state.role)
   const isRestaurantAdmin = userRole === APP_ROLE.RESTAURANT_ADMIN
 
   const { data: branch } = useBranch(branchId)

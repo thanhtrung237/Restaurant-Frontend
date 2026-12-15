@@ -1,9 +1,7 @@
+import { useAppSelector } from "@/app/store"
+import { syncCustomerSessionWithBackend } from "@/features/customer/lib/sync-session"
 import * as React from "react"
 import { Navigate, Outlet, useParams } from "react-router-dom"
-import {
-  useCustomerSessionStore,
-  syncCustomerSessionWithBackend,
-} from "@/features/customer/store/session.store"
 import { CUSTOMER_PATHS } from "@/app/router/paths"
 
 /**
@@ -12,7 +10,11 @@ import { CUSTOMER_PATHS } from "@/app/router/paths"
  */
 export default function RequireTableSession() {
   const { qrCode } = useParams<{ qrCode: string }>()
-  const { qrCode: activeQrCode, sessionToken, tableSession } = useCustomerSessionStore()
+  const {
+    qrCode: activeQrCode,
+    sessionToken,
+    tableSession,
+  } = useAppSelector((state) => state.customerSession)
 
   // Kiểm tra xem store đã có sẵn phiên hợp lệ chưa
   const hasValidActiveServingSession =

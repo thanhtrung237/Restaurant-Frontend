@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState } from "react"
+﻿import { useAppSelector } from "@/app/store"
+import { useEffect, useRef, useState } from "react"
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { ArrowDown, ArrowUp, Copy, PanelLeft, Plus, Sparkles } from "lucide-react"
@@ -19,7 +20,6 @@ import { APP_ROLE } from "@/config/roles"
 import { BRANCH_MANAGER_PATHS, RESTAURANT_ADMIN_PATHS } from "@/app/router/paths"
 import { ApiError, getErrorMessage, isApiStatus } from "@/lib/http"
 import { qk } from "@/lib/query-keys"
-import { useAuthStore } from "@/stores/auth.store"
 import {
   deleteConversation,
   getConversations,
@@ -66,7 +66,7 @@ function newClientMessageId() {
 }
 
 export default function AiAssistantPage() {
-  const { account, branchId, role } = useAuthStore()
+  const { account, branchId, role } = useAppSelector((state) => state.auth)
   if (!account) return null
   return (
     <Assistant

@@ -1,3 +1,4 @@
+import { downloadExcel } from "@/lib/export-excel"
 import React, { useState, useMemo } from "react"
 import {
   Download,
@@ -327,8 +328,7 @@ export default function SystemAuditLogPage() {
     return Object.values(groups)
   }, [filteredLogs])
 
-  // Xuất file CSV nhật ký chuẩn UTF-8
-  const handleExportLog = () => {
+  const handleExportLog = async () => {
     if (rawLogs.length === 0) {
       toast({
         variant: "danger",
@@ -337,12 +337,6 @@ export default function SystemAuditLogPage() {
       })
       return
     }
-
-    toast({
-      variant: "success",
-      title: "Đang xuất nhật ký",
-      description: "Hệ thống đang tải file CSV nhật ký hệ thống...",
-    })
 
     const header = [
       "Mã log",
@@ -359,27 +353,19 @@ export default function SystemAuditLogPage() {
       const admin = cleanText(log.performedByName) || "Super Admin"
       const target = cleanText(log.restaurantName || log.entityType) || "Hệ thống"
       const reason = log.reason || log.valueAfter || "—"
-      return [
-        log.id,
-        `"${date}"`,
-        `"${admin}"`,
-        `"${badge.label}"`,
-        `"${target}"`,
-        `"${reason.replace(/"/g, '""')}"`,
-        `"Thành công"`,
-      ].join(",")
+      return [log.id, date, admin, badge.label, target, reason, "Thành công"]
     })
 
-    const csvContent = "\uFEFF" + [header.join(","), ...rows].join("\r\n")
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement("a")
-    link.href = url
-    link.download = `system_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
+    try {
+      await downloadExcel(
+        `system_audit_logs_${new Date().toISOString().slice(0, 10)}`,
+        "Nhật ký hệ thống",
+        header,
+        rows,
+      )
+    } catch {
+      toast({ variant: "danger", title: "Không thể xuất nhật ký hệ thống." })
+    }
   }
 
   // Tính số thứ tự đang xem
@@ -416,7 +402,7 @@ export default function SystemAuditLogPage() {
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-gray-900 text-white hover:bg-black shadow-2xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
           >
             <Download className="w-4 h-4" />
-            <span>Xuất log (CSV)</span>
+            <span>Xuất log (Excel)</span>
           </button>
         </div>
       </div>

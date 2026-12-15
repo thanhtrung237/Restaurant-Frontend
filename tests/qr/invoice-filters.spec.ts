@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises"
+import { strFromU8, unzipSync } from "fflate"
 import { expect, test } from "@playwright/test"
 import { mockSessionRefresh } from "./staff-session"
 
@@ -330,9 +331,15 @@ test("combines authorized branches, sorts, shows filtered KPIs and exports the r
   const downloadPromise = page.waitForEvent("download")
   await page.getByRole("button", { name: "Xuất báo cáo" }).click()
   const download = await downloadPromise
-  const csv = await readFile(await download.path(), "utf8")
-  expect(csv).toContain('"Chi nhánh"')
-  expect(csv).toContain('"HD-BRANCH-3","Chi nhánh 2"')
+  expect(download.suggestedFilename()).toMatch(/^hoa-don-.*\.xlsx$/)
+  const workbook = unzipSync(await readFile(await download.path()))
+  const sheet = strFromU8(workbook["xl/worksheets/sheet1.xml"])
+  const strings = strFromU8(workbook["xl/sharedStrings.xml"])
+  expect(strings).toContain("<t>Chi nhánh</t>")
+  expect(strings).toContain("<t>HD-BRANCH-3</t>")
+  expect(strings).toContain("<t>Chi nhánh 2</t>")
+  const dateColumn = sheet.match(/<col min="4" max="4" width="([\d.]+)"/)
+  expect(Number(dateColumn?.[1])).toBeGreaterThanOrEqual(24)
   await summary.getByRole("button", { name: /3 chờ thanh toán/ }).click()
   await expect(page).toHaveURL(/status=PENDING/)
   await expect(table.getByRole("link", { name: "HD-ISSUED", exact: true })).toHaveCount(0)

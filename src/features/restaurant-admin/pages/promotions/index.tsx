@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { ListPagination } from "@/components/common/ListPagination"
 import { useListPagination } from "@/hooks/use-list-pagination"
 import { useState } from "react"
@@ -9,7 +10,6 @@ import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
 import { PromotionTable } from "./components/PromotionTable"
 import { RESTAURANT_ADMIN_PATHS } from "@/app/router/paths"
-import { useAuthStore } from "@/stores/auth.store"
 import {
   useRestaurantPromotionList,
   useChangePromotionStatus,
@@ -48,7 +48,7 @@ export default function PromotionsPage({
 }: PromotionsPageProps = {}) {
   const navigate = useNavigate()
   const { toast } = useToast()
-  const restaurantId = useAuthStore((s) => s.account?.restaurantId)
+  const restaurantId = useAppSelector(({ auth: s }) => s.account?.restaurantId)
   const [filterStatus, setFilterStatus] = useState<FilterStatus>("ALL")
 
   // Fetch promotions từ API — Tự động làm mới mỗi 20 giây để cập nhật lượt dùng real-time

@@ -1,3 +1,5 @@
+import { useAppSelector, cartActions, customerSessionActions } from "@/app/store"
+import { syncCustomerSessionWithBackend } from "@/features/customer/lib/sync-session"
 import { ListPagination } from "@/components/common/ListPagination"
 import { useListPagination } from "@/hooks/use-list-pagination"
 import * as React from "react"
@@ -34,11 +36,6 @@ import { useQuickAddDish } from "@/features/customer/hooks/use-quick-add-dish"
 import { useBillLocked } from "@/features/customer/hooks/use-bill-locked"
 import { TABLE_SESSION_STATUS_LABEL } from "@/types/enums"
 import {
-  useCustomerSessionStore,
-  syncCustomerSessionWithBackend,
-} from "@/features/customer/store/session.store"
-import {
-  useCustomerCartStore,
   selectCartTotalQuantity,
   selectCartSubtotalAfterPromotion,
 } from "@/features/customer/store/cart.store"
@@ -84,8 +81,10 @@ export default function MenuPage() {
 
   // QD-09: phien da yeu cau tinh tien -> khoa goi them mon (nguon: trang thai phien o BE)
   const billLocked = useBillLocked()
-  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
-  const setSession = useCustomerSessionStore((s) => s.setSession)
+  const tableSession = useAppSelector(({ customerSession: s }) =>
+    s.qrCode === qrCode ? s.tableSession : null,
+  )
+  const setSession = customerSessionActions.setSession
   const branchId = tableSession?.branchId
   const { data: tableInfo } = useGuestTable(branchId, qrCode)
   const tableName = tableInfo?.tableName || tableSession?.tableName || "Bàn"
@@ -228,8 +227,8 @@ export default function MenuPage() {
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [searchInput, searchText])
 
-  const cartItems = useCustomerCartStore((s) => s.items)
-  const quickAdd = useCustomerCartStore((s) => s.quickAdd)
+  const cartItems = useAppSelector(({ customerCart: s }) => s.items)
+  const quickAdd = cartActions.quickAdd
   const cartTotalQuantity = selectCartTotalQuantity(cartItems)
   const cartSubtotal = selectCartSubtotalAfterPromotion(cartItems)
 

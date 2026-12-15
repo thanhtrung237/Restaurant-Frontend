@@ -9,6 +9,7 @@
  * API sử dụng: `PUT /accounts/{id}/change-password` với oldPassword + newPassword.
  */
 
+import { useAppSelector } from "@/app/store"
 import * as React from "react"
 import { useNavigate } from "react-router-dom"
 import { Eye, EyeOff, Loader2 } from "lucide-react"
@@ -17,7 +18,6 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { useChangePassword } from "@/api/accounts.api"
 import { getErrorMessage } from "@/lib/http"
-import { useAuthStore } from "@/stores/auth.store"
 import { useLogout } from "@/features/auth/hooks/useLogout"
 import { AUTH_PATHS } from "@/app/router/paths"
 import { useToast } from "@/hooks/use-toast"
@@ -33,7 +33,7 @@ function ErrorBanner({ message }: { message: string }) {
 export default function FirstLoginPasswordPage() {
   const navigate = useNavigate()
   const { toast } = useToast()
-  const account = useAuthStore((s) => s.account)
+  const account = useAppSelector(({ auth: s }) => s.account)
   const { logout } = useLogout()
   const changePasswordMutation = useChangePassword()
 

@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { useMemo, useState } from "react"
 import { AlertTriangle, Building2, Plus } from "lucide-react"
 import { FAB } from "@/components/common/FAB"
@@ -6,7 +7,6 @@ import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/common/EmptyState"
 import { useToast } from "@/hooks/use-toast"
-import { useAuthStore } from "@/stores/auth.store"
 import { ApiError, getErrorMessage } from "@/lib/http"
 import { cn } from "@/lib/utils"
 import {
@@ -37,7 +37,7 @@ import {
  */
 export default function BranchListPage() {
   const { toast } = useToast()
-  const restaurantId = useAuthStore((s) => s.account?.restaurantId)
+  const restaurantId = useAppSelector(({ auth: s }) => s.account?.restaurantId)
 
   const branchesQuery = useBranchesByRestaurant(restaurantId)
   const createBranch = useCreateBranch()

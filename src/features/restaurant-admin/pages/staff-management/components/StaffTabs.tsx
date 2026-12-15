@@ -1,9 +1,9 @@
+import { useAppSelector } from "@/app/store"
 import React from "react"
 import { useNavigate } from "react-router-dom"
 import { BRANCH_MANAGER_PATHS, RESTAURANT_ADMIN_PATHS } from "@/app/router/paths"
 import { APP_ROLE } from "@/config/roles"
 import { cn } from "@/lib/utils"
-import { useAuthStore } from "@/stores/auth.store"
 import type { StaffTabType } from "../types"
 
 interface StaffTabsProps {
@@ -30,7 +30,9 @@ const BRANCH_TAB_PATHS: Partial<Record<StaffTabType, string>> = {
 
 export function StaffNavigationTabs({ activeTab }: { activeTab: StaffTabType }) {
   const navigate = useNavigate()
-  const isBranchManager = useAuthStore((state) => state.role === APP_ROLE.BRANCH_MANAGER)
+  const isBranchManager = useAppSelector(
+    ({ auth: state }) => state.role === APP_ROLE.BRANCH_MANAGER,
+  )
   const paths = isBranchManager ? BRANCH_TAB_PATHS : ADMIN_TAB_PATHS
 
   return (

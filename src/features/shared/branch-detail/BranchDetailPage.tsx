@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { useState, useMemo, useCallback } from "react"
 import { Plus, Settings2 } from "lucide-react"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -30,7 +31,6 @@ import {
 } from "@/api/tables.api"
 import { useAreasByBranch, useDeleteArea } from "@/api/areas.api"
 import { useAssignmentsByBranch } from "@/api/assignments.api"
-import { useAuthStore } from "@/stores/auth.store"
 import { APP_ROLE } from "@/config/roles"
 import { useToast } from "@/hooks/use-toast"
 
@@ -56,7 +56,7 @@ export function BranchDetailPage({ branchId, onConfigBranch }: BranchDetailPageP
 
 function BranchDetail({ branchId, onConfigBranch }: BranchDetailPageProps) {
   const { toast } = useToast()
-  const userRole = useAuthStore((state) => state.role)
+  const userRole = useAppSelector(({ auth: state }) => state.role)
 
   // 1. Fetch dữ liệu từ backend
   const { data: branchData } = useBranch(branchId)

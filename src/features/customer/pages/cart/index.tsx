@@ -1,3 +1,4 @@
+import { useAppSelector, cartActions } from "@/app/store"
 import * as React from "react"
 import { useNavigate, useParams, generatePath } from "react-router-dom"
 import {
@@ -28,12 +29,7 @@ import { CUSTOMER_PATHS } from "@/app/router/paths"
 import { useCreateOrder, useOutOfStock, useBranchMenu } from "@/features/customer/api"
 import { useActivePromotionsByBranch } from "@/api/promotions.api"
 import { evaluateItemPromotion } from "@/lib/promotion-display"
-import {
-  useCustomerCartStore,
-  selectCartSubtotal,
-  type CartLine,
-} from "@/features/customer/store/cart.store"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
+import { selectCartSubtotal, type CartLine } from "@/features/customer/store/cart.store"
 import { useBillLocked } from "@/features/customer/hooks/use-bill-locked"
 import { useGoBack } from "@/hooks/use-go-back"
 
@@ -61,13 +57,15 @@ export default function CartPage() {
   const goBack = useGoBack(generatePath(CUSTOMER_PATHS.MENU, { qrCode: qrCode ?? "" }))
   const { toast } = useToast()
 
-  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
+  const tableSession = useAppSelector(({ customerSession: s }) =>
+    s.qrCode === qrCode ? s.tableSession : null,
+  )
   const tableName = tableSession?.tableName || "Bàn"
 
-  const items = useCustomerCartStore((s) => s.items)
-  const updateQuantity = useCustomerCartStore((s) => s.updateQuantity)
-  const removeLine = useCustomerCartStore((s) => s.removeLine)
-  const clear = useCustomerCartStore((s) => s.clear)
+  const items = useAppSelector(({ customerCart: s }) => s.items)
+  const updateQuantity = cartActions.updateQuantity
+  const removeLine = cartActions.removeLine
+  const clear = cartActions.clear
   const subtotal = selectCartSubtotal(items)
 
   const billLocked = useBillLocked()

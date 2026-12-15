@@ -1,5 +1,5 @@
+import { useAppSelector } from "@/app/store"
 import { Navigate, Outlet, useLocation } from "react-router-dom"
-import { useAuthStore } from "@/stores/auth.store"
 import { resolvePostLoginTarget, type PostLoginFrom } from "@/app/router/post-login-target"
 
 /**
@@ -14,8 +14,8 @@ import { resolvePostLoginTarget, type PostLoginFrom } from "@/app/router/post-lo
  * chốt này không chặn nữa.
  */
 export default function RedirectIfAuthenticated() {
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
-  const role = useAuthStore((s) => s.role)
+  const isAuthenticated = useAppSelector(({ auth: s }) => s.isAuthenticated)
+  const role = useAppSelector(({ auth: s }) => s.role)
   const { state } = useLocation()
 
   if (isAuthenticated && role) {

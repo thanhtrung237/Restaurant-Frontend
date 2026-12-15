@@ -1,10 +1,10 @@
+import { useAppSelector, customerPaymentActions } from "@/app/store"
 import * as React from "react"
 import { useNavigate, useParams, generatePath } from "react-router-dom"
 import { AlertCircle, RefreshCw, Phone } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CUSTOMER_PATHS } from "@/app/router/paths"
 import { useCallTableStaff } from "@/features/customer/hooks/use-call-table-staff"
-import { useCustomerPaymentStore } from "@/features/customer/store/payment.store"
 import { formatVnd } from "@/features/customer/lib/pricing"
 
 /**
@@ -22,8 +22,8 @@ export default function PaymentFailedPage() {
   const { qrCode } = useParams<{ qrCode: string }>()
   const { callStaff, canCallStaff, isCallingStaff } = useCallTableStaff(qrCode)
 
-  const paymentAmount = useCustomerPaymentStore((s) => s.amount)
-  const resetPayment = useCustomerPaymentStore((s) => s.reset)
+  const paymentAmount = useAppSelector(({ customerPayment: s }) => s.amount)
+  const resetPayment = customerPaymentActions.reset
 
   // Lấy lý do thất bại từ query params hoặc state
   const failureReason = React.useMemo(() => {

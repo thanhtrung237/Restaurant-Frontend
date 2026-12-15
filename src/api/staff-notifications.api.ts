@@ -1,6 +1,6 @@
+import { useAppSelector } from "@/app/store"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiDelete, apiGet, apiPut } from "@/lib/http"
-import { useAuthStore } from "@/stores/auth.store"
 
 export interface StaffNotification {
   id: number
@@ -38,8 +38,8 @@ export function getNotificationTableLabel(tableName: string | undefined | null, 
 }
 
 export function useStaffInbox({ watchForPrint = false } = {}) {
-  const branchId = useAuthStore((state) => state.branchId)
-  const accountId = useAuthStore((state) => state.account?.id)
+  const branchId = useAppSelector(({ auth: state }) => state.branchId)
+  const accountId = useAppSelector(({ auth: state }) => state.account?.id)
   const enabled = branchId != null && accountId != null
   const path = `/staff-notifications/branch/${branchId}`
   const key = staffInboxKey(accountId, branchId)

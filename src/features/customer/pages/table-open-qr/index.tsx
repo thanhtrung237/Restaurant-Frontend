@@ -1,3 +1,4 @@
+import { customerSessionActions } from "@/app/store"
 import * as React from "react"
 import { generatePath, useNavigate, useParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
@@ -6,7 +7,6 @@ import { CUSTOMER_PATHS } from "@/app/router/paths"
 import { getErrorMessage } from "@/lib/http"
 import { getGuestCredential, saveGuestCredential } from "@/lib/guest-credential"
 import { getTableSession } from "@/api/table-sessions.api"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
 import {
   enterGuestTable,
   getGuestTable,
@@ -28,7 +28,7 @@ function TableOpenQrForm({ qrCode }: { qrCode: string }) {
 
   const openSession = React.useCallback(
     (session: TableSession) => {
-      useCustomerSessionStore.getState().setSession({ qrCode, tableSession: session })
+      customerSessionActions.setSession({ qrCode, tableSession: session })
       const target =
         session.status === "WAITING_FOR_OPEN"
           ? CUSTOMER_PATHS.WAITING_TABLE_OPEN

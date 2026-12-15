@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import * as React from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { takeawayListPath } from "@/app/router/paths/takeaway.paths"
@@ -24,7 +25,6 @@ import { APP_ROLE } from "@/config/roles"
 import { useGoBack } from "@/hooks/use-go-back"
 import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/types/enums"
 import { useInvoice, useOrderDetailsBySession, useIssueEInvoice } from "@/features/cashier/api"
-import { useAuthStore } from "@/stores/auth.store"
 import {
   formatInvoiceDateTime,
   formatInvoicePaidAt,
@@ -60,7 +60,7 @@ export default function EInvoicePage({ readOnly = false }: { readOnly?: boolean 
   const navigate = useNavigate()
   const location = useLocation()
   const { toast } = useToast()
-  const role = useAuthStore((s) => s.role)
+  const role = useAppSelector(({ auth: s }) => s.role)
 
   // Fallback khi mở trực tiếp URL (không có trang trước trong app)
   const fallbackPath = readOnly

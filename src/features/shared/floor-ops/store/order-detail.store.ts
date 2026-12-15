@@ -1,4 +1,4 @@
-import { create } from "zustand"
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type { OrderDetailStatus } from "@/types/enums"
 
 export interface OrderLineItem {
@@ -129,14 +129,9 @@ interface OrderDetailState {
   quickAddSuggestions: QuickAddSuggestion[]
   draftItems: DraftItem[]
   searchQuery: string
-
-  setSearchQuery: (q: string) => void
-  setDraftQuantity: (suggestionId: number, quantity: number) => void
-  cancelItem: (roundId: number, itemId: number) => void
-  sendDraftToKitchen: () => void
 }
 
-export const useOrderDetailStore = create<OrderDetailState>((set, get) => ({
+const initialState: OrderDetailState = {
   tableName: "Bàn B01",
   guestCount: 4,
   sessionCode: "#1024",
@@ -146,74 +141,59 @@ export const useOrderDetailStore = create<OrderDetailState>((set, get) => ({
   quickAddSuggestions: QUICK_ADD_SUGGESTIONS,
   draftItems: INITIAL_DRAFT_ITEMS,
   searchQuery: "",
+}
 
-  setSearchQuery: (searchQuery) => set({ searchQuery }),
-
-  setDraftQuantity: (suggestionId, quantity) =>
-    set((state) => {
-      const suggestion = state.quickAddSuggestions.find((s) => s.id === suggestionId)
-      if (!suggestion) return state
-
-      const existing = state.draftItems.find((d) => d.id === suggestionId)
-
+export const orderDetailSlice = createSlice({
+  name: "orderDetail",
+  initialState,
+  reducers: {
+    setSearchQuery: (state, { payload }: PayloadAction<string>) => {
+      state.searchQuery = payload
+    },
+    setDraftQuantity: (
+      state,
+      {
+        payload: { suggestionId, quantity },
+      }: PayloadAction<{ suggestionId: number; quantity: number }>,
+    ) => {
+      const suggestion = state.quickAddSuggestions.find((item) => item.id === suggestionId)
+      if (!suggestion) return
+      const existing = state.draftItems.find((item) => item.id === suggestionId)
       if (quantity <= 0) {
-        return {
-          draftItems: state.draftItems.filter((d) => d.id !== suggestionId),
-        }
+        state.draftItems = state.draftItems.filter((item) => item.id !== suggestionId)
+      } else if (existing) {
+        existing.quantity = quantity
+      } else {
+        state.draftItems.push({ ...suggestion, quantity })
       }
-
-      if (existing) {
-        return {
-          draftItems: state.draftItems.map((d) => (d.id === suggestionId ? { ...d, quantity } : d)),
-        }
-      }
-
-      return {
-        draftItems: [
-          ...state.draftItems,
-          {
-            id: suggestion.id,
-            name: suggestion.name,
-            unitPrice: suggestion.unitPrice,
-            note: suggestion.note,
-            quantity,
-          },
-        ],
-      }
-    }),
-
-  cancelItem: (roundId, itemId) =>
-    set((state) => ({
-      rounds: state.rounds.map((round) =>
-        round.id === roundId
-          ? { ...round, items: round.items.filter((i) => i.id !== itemId) }
-          : round,
-      ),
-    })),
-
-  sendDraftToKitchen: () => {
-    const { draftItems, rounds } = get()
-    if (draftItems.length === 0) return
-
-    const nextRoundId = Math.max(...rounds.map((r) => r.id)) + 1
-    const now = new Date()
-    const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
-    let nextItemId = Math.max(...rounds.flatMap((r) => r.items.map((i) => i.id))) + 1
-
-    const newRound: OrderRound = {
-      id: nextRoundId,
-      label: `LƯỢT GỌI ${nextRoundId}`,
-      time,
-      items: draftItems.map((d) => ({
-        id: nextItemId++,
-        name: d.name,
-        status: "PENDING",
-        quantity: d.quantity,
-        unitPrice: d.unitPrice,
-        note: d.note,
-      })),
-    }
-
-    set({ rounds: [...rounds, newRound], draftItems: [] })
+    },
+    cancelItem: (state, { payload }: PayloadAction<{ roundId: number; itemId: number }>) => {
+      const round = state.rounds.find((item) => item.id === payload.roundId)
+      if (round) round.items = round.items.filter((item) => item.id !== payload.itemId)
+    },
+    sendDraftToKitchen: {
+      prepare() {
+        const now = new Date()
+        const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
+        return { payload: time }
+      },
+      reducer(state, { payload: time }: PayloadAction<string>) {
+        if (state.draftItems.length === 0) return
+        const id = Math.max(...state.rounds.map((round) => round.id)) + 1
+        let itemId =
+          Math.max(...state.rounds.flatMap((round) => round.items.map((item) => item.id))) + 1
+        state.rounds.push({
+          id,
+          label: `LƯỢT GỌI ${id}`,
+          time,
+          items: state.draftItems.map((item) => ({
+            ...item,
+            id: itemId++,
+            status: "PENDING",
+          })),
+        })
+        state.draftItems = []
+      },
+    },
   },
-}))
+})

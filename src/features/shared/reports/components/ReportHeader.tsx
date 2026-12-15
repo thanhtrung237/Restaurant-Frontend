@@ -1,6 +1,6 @@
 import * as React from "react"
-import { ChevronDown, Check, Download, FileSpreadsheet, FileText, Loader2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { ChevronDown, Check } from "lucide-react"
+import { ExportReportButton } from "@/components/common/ExportReportButton"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -31,7 +31,7 @@ interface ReportHeaderProps {
   onChangeRange: (range: CalendarDateRange) => void
   selectedMetric?: BranchCompareMetric
   onSelectMetric?: (metric: BranchCompareMetric) => void
-  onExport?: (format: "xlsx" | "csv") => void
+  onExport?: () => void
   isExporting?: boolean
   hourlyStartHour?: number
   hourlyEndHour?: number
@@ -269,54 +269,12 @@ export function ReportHeaderActions({
           />
         )}
 
-        {/* Export Button & Dropdown (FR-RPT-05: Xuất .xlsx / .csv) */}
         {onExport && (
-          <DropdownMenu className="shrink-0">
-            <DropdownMenuTrigger asChild>
-              <Button
-                disabled={isExporting}
-                title="Xuất báo cáo"
-                className="h-10 shrink-0 cursor-pointer gap-2 rounded-xl bg-brand-primary px-3 text-sm font-semibold text-text-on-brand shadow-2xs transition-colors hover:bg-brand-primary-hover disabled:cursor-not-allowed disabled:opacity-60 @min-[56rem]/report:px-4"
-              >
-                {isExporting ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin" />
-                    <span className="sr-only @min-[56rem]/report:not-sr-only">Đang xuất...</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="size-4" />
-                    <span className="sr-only @min-[56rem]/report:not-sr-only">Xuất báo cáo</span>
-                    <ChevronDown className="hidden size-3.5 opacity-80 @min-[56rem]/report:block" />
-                  </>
-                )}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="right" className="w-52">
-              <DropdownMenuItem
-                onClick={() => onExport("xlsx")}
-                className="cursor-pointer flex items-center gap-2.5 py-2 text-text-primary hover:bg-surface-muted"
-              >
-                <FileSpreadsheet className="size-4 text-emerald-600" />
-                <div className="flex flex-col">
-                  <span className="font-medium text-sm">Xuất Excel (.xlsx)</span>
-                  <span className="text-[11px] text-text-tertiary">
-                    Đầy đủ định dạng & bảng tính
-                  </span>
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => onExport("csv")}
-                className="cursor-pointer flex items-center gap-2.5 py-2 text-text-primary hover:bg-surface-muted"
-              >
-                <FileText className="size-4 text-blue-600" />
-                <div className="flex flex-col">
-                  <span className="font-medium text-sm">Xuất CSV (.csv)</span>
-                  <span className="text-[11px] text-text-tertiary">Mã hóa UTF-8 có dấu</span>
-                </div>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ExportReportButton
+            isExporting={isExporting}
+            onClick={onExport}
+            className="@min-[56rem]/report:px-4"
+          />
         )}
       </div>
     </>

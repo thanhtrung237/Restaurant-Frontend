@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import * as React from "react"
 import { useNavigate, useParams, generatePath } from "react-router-dom"
 import { ChevronLeft, ReceiptText } from "lucide-react"
@@ -8,7 +9,6 @@ import { useGoBack } from "@/hooks/use-go-back"
 import { useOrderDetailsBySession } from "@/features/customer/api"
 import { getGuestVenueName, useGuestTable } from "@/features/customer/api/guest-access.api"
 import { useCallTableStaff } from "@/features/customer/hooks/use-call-table-staff"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
 import { formatVnd } from "@/features/customer/lib/pricing"
 import { isBillableDetail, getCancelInfo } from "@/lib/order-detail-billing"
 import type { CancelInfo } from "@/lib/order-detail-billing"
@@ -51,7 +51,9 @@ export default function InvoicePage() {
   const goBack = useGoBack(generatePath(CUSTOMER_PATHS.MENU, { qrCode: qrCode ?? "" }))
   const { callStaff, canCallStaff, isCallingStaff } = useCallTableStaff(qrCode)
 
-  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
+  const tableSession = useAppSelector(({ customerSession: s }) =>
+    s.qrCode === qrCode ? s.tableSession : null,
+  )
   const { data: tableInfo } = useGuestTable(tableSession?.branchId, qrCode)
   const tableName = tableInfo?.tableName || tableSession?.tableName || "Bàn"
   const tableSessionId = tableSession?.id

@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { ListPagination } from "@/components/common/ListPagination"
 import { useListPagination } from "@/hooks/use-list-pagination"
 import { RefreshCw, Tag } from "lucide-react"
@@ -14,10 +15,9 @@ import {
   formatUsageDisplay,
   parseDaysOfWeekFromApi,
 } from "@/lib/promotion-format"
-import { useAuthStore } from "@/stores/auth.store"
 
 export default function BranchManagerPromotionsPage() {
-  const branchId = useAuthStore((state) => state.branchId) ?? undefined
+  const branchId = useAppSelector(({ auth: state }) => state.branchId) ?? undefined
   const {
     data: promotions = [],
     isLoading,

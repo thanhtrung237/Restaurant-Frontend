@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import * as React from "react"
 import { useForm, useWatch, Controller } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -28,7 +29,6 @@ import { generateDishImage, useUploadDishImage } from "@/api/upload.api"
 import { useOptionGroupsByRestaurant } from "@/api/option-groups.api"
 import { useOptionItemsByGroup } from "@/api/option-items.api"
 import { useDishOptionGroups } from "@/api/dish-option-groups.api"
-import { useAuthStore } from "@/stores/auth.store"
 import { APP_ROLE } from "@/config/roles"
 import { getErrorMessage } from "@/lib/http"
 import { cn } from "@/lib/utils"
@@ -203,8 +203,8 @@ function DishForm({
       ? loadedStation
       : ""
 
-  const restaurantId = useAuthStore((s) => s.account?.restaurantId)
-  const isBranchManager = useAuthStore((s) => s.role === APP_ROLE.BRANCH_MANAGER)
+  const restaurantId = useAppSelector(({ auth: s }) => s.account?.restaurantId)
+  const isBranchManager = useAppSelector(({ auth: s }) => s.role === APP_ROLE.BRANCH_MANAGER)
   const availableGroupsQuery = useOptionGroupsByRestaurant(restaurantId)
   const linkedGroupsQuery = useDishOptionGroups(initialData?.id)
   const [draftGroupIds, setDraftGroupIds] = React.useState<number[] | null>(null)

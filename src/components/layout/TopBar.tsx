@@ -1,5 +1,5 @@
+import { useAppSelector } from "@/app/store"
 import type { ReactNode } from "react"
-import { useAuthStore } from "@/stores/auth.store"
 
 interface TopBarProps {
   /** Tiêu đề trang hiện tại, VD "Sơ đồ bàn". Mỗi page tự truyền vào, TopBar không tự đoán từ route. */
@@ -16,7 +16,7 @@ interface TopBarProps {
  * nào cũng phải truyền `title` khi dùng.
  */
 export function TopBar({ title, description, actions }: TopBarProps) {
-  const branchId = useAuthStore((s) => s.branchId)
+  const branchId = useAppSelector(({ auth: s }) => s.branchId)
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-6">

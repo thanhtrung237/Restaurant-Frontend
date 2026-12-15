@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { formatDuration } from "@/lib/format-duration"
 import { displayTableName, splitLayoutClass } from "../components/presentation"
 import { useBranchOperationalPermissions } from "@/api/operational-permissions.api"
@@ -21,7 +22,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
-import { useAuthStore } from "@/stores/auth.store"
 import { APP_ROLE } from "@/config/roles"
 import {
   WAITER_PATHS,
@@ -273,7 +273,7 @@ const tableStatusLegend = [
  * thanh tìm kiếm & lọc nhanh, và kích hoạt modal mở bàn khi nhân viên tương tác.
  */
 export default function TableMapPage() {
-  const branchId = useAuthStore((s) => s.branchId)
+  const branchId = useAppSelector(({ auth: s }) => s.branchId)
   const [params] = useSearchParams()
   const { pathname } = useLocation()
   if (branchId && params.get("mode") === "takeaway") {
@@ -291,7 +291,7 @@ function BranchTableMap({ branchId }: { branchId?: number }) {
   const [params, setParams] = useSearchParams()
   const targetTableId = Number(params.get("table"))
   const staffCallId = Number(params.get("staffCall"))
-  const role = useAuthStore((s) => s.role)
+  const role = useAppSelector(({ auth: s }) => s.role)
   const splitView = useFloorWorkspace()
   const { allowed: canAlsoServe } = useCashierWaiter()
   const [editingSessionId, setEditingSessionId] = React.useState<number>()

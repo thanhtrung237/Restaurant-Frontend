@@ -1,5 +1,5 @@
+import { useAppSelector } from "@/app/store"
 import { Navigate, Outlet } from "react-router-dom"
-import { useAuthStore } from "@/stores/auth.store"
 import type { AppRole } from "@/config/roles"
 import { FORBIDDEN_PATH } from "@/app/router/post-login-target"
 
@@ -8,7 +8,7 @@ import { FORBIDDEN_PATH } from "@/app/router/post-login-target"
  * VD: <RequireRole allow={[APP_ROLE.RESTAURANT_ADMIN]} />
  */
 export default function RequireRole({ allow }: { allow: AppRole[] }) {
-  const role = useAuthStore((s) => s.role)
+  const role = useAppSelector(({ auth: s }) => s.role)
 
   if (!role || !allow.includes(role)) {
     return <Navigate to={FORBIDDEN_PATH} replace />

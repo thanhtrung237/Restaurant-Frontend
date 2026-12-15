@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { displayTableName } from "../components/presentation"
 import { formatCurrency } from "@/lib/format"
 import * as React from "react"
@@ -25,7 +26,6 @@ import { HeaderOverflowMenu, type OverflowMenuAction } from "@/components/layout
 import { StickyActionBar } from "@/components/layout/StickyActionBar"
 import { useToast } from "@/hooks/use-toast"
 import { PageHeader } from "@/components/layout/PageHeader"
-import { useAuthStore } from "@/stores/auth.store"
 import { useCashierWaiter } from "@/hooks/use-cashier-waiter"
 import { APP_ROLE } from "@/config/roles"
 import { cn } from "@/lib/utils"
@@ -52,7 +52,7 @@ import {
   useCloseSession,
   useInvoiceBySession,
 } from "@/features/shared/floor-ops/api"
-import { isBillableDetail } from "@/lib/order-detail-billing"
+import { getCancelInfo, isBillableDetail } from "@/lib/order-detail-billing"
 import {
   BRANCH_MANAGER_PATHS,
   CASHIER_PATHS,
@@ -106,7 +106,7 @@ export default function OrderDetailPage({
     onCheckout?: () => void
   }
 } = {}) {
-  const role = useAuthStore((s) => s.role)
+  const role = useAppSelector(({ auth: s }) => s.role)
   const { allowed: canAlsoServe } = useCashierWaiter()
   const readOnly = role === APP_ROLE.CASHIER && !canAlsoServe
   const navigate = useNavigate()
@@ -211,10 +211,10 @@ export default function OrderDetailPage({
               minute: "2-digit",
             })
           : "",
-        items: readOnly ? items : items.filter((i) => i.status !== "CANCELLED"),
+        items,
       }
     })
-  }, [orderDetails, orders, readOnly])
+  }, [orderDetails, orders])
 
   const hasTargetRound = targetRound > 0 && rounds.some((round) => round.id === targetRound)
   React.useEffect(() => {
@@ -738,6 +738,8 @@ export default function OrderDetailPage({
                     // BEFORE_KITCHEN (CHỜ XÁC NHẬN / CHỜ CÂN): huỷ tự do, không tính tiền.
                     // AFTER_KITCHEN (ĐANG CHẾ BIẾN / ĐÃ PHỤC VỤ): phải chọn lý do huỷ.
                     const phase = cancelPhaseOf(item.status)
+                    const cancelInfo = getCancelInfo(item)
+                    const excludedFromBill = cancelInfo?.billable === false
                     const itemNetTotal = item.price ?? item.priceAtOrderTime * item.quantity
                     const itemDiscount = item.promotionDiscountAmount || 0
                     const itemGrossTotal = itemNetTotal + itemDiscount
@@ -756,7 +758,14 @@ export default function OrderDetailPage({
                         >
                           <div className="flex items-center gap-2.5 flex-wrap max-md:min-w-0 max-md:max-w-full max-md:wrap-anywhere">
                             <div className="flex flex-col gap-0.5">
-                              <span className="text-sm font-bold text-text-primary">
+                              <span
+                                className={cn(
+                                  "text-sm font-bold",
+                                  excludedFromBill
+                                    ? "text-text-tertiary line-through"
+                                    : "text-text-primary",
+                                )}
+                              >
                                 {item.dishName}
                               </span>
                               {item.options && item.options.length > 0 ? (
@@ -771,7 +780,7 @@ export default function OrderDetailPage({
                                   ))}
                                 </div>
                               ) : null}
-                              {itemDiscount > 0 ? (
+                              {itemDiscount > 0 && !excludedFromBill ? (
                                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-status-success">
                                   <Tag className="size-3" />
                                   <span>
@@ -791,12 +800,19 @@ export default function OrderDetailPage({
                           <div className="flex items-center gap-4 shrink-0">
                             <span className="text-sm text-text-secondary">x{item.quantity}</span>
                             <div className="flex flex-col items-end shrink-0 min-w-20">
-                              {itemDiscount > 0 ? (
+                              {itemDiscount > 0 && !excludedFromBill ? (
                                 <span className="text-xs text-text-tertiary line-through">
                                   {formatVnd(itemGrossTotal)}
                                 </span>
                               ) : null}
-                              <span className="text-sm font-bold text-text-primary">
+                              <span
+                                className={cn(
+                                  "text-sm font-bold",
+                                  excludedFromBill
+                                    ? "text-text-tertiary line-through"
+                                    : "text-text-primary",
+                                )}
+                              >
                                 {formatVnd(itemNetTotal)}
                               </span>
                             </div>
@@ -806,6 +822,12 @@ export default function OrderDetailPage({
                         {/* Dòng 2: Ghi chú bên trái & Nút Hủy món bên phải */}
                         <div className="flex items-center justify-between gap-4 mt-1.5 min-h-[26px] max-md:flex-wrap max-md:gap-2 max-md:wrap-anywhere">
                           <div>
+                            {cancelInfo && (
+                              <p className="text-xs text-text-secondary">
+                                {cancelInfo.label} ·{" "}
+                                {cancelInfo.billable ? "Vẫn tính tiền" : "Không tính tiền"}
+                              </p>
+                            )}
                             {item.note ? (
                               <p className="text-xs text-text-tertiary">{item.note}</p>
                             ) : null}

@@ -1,4 +1,4 @@
-import { create } from "zustand"
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type { KDSTicketStatus } from "@/components/common/KDSTicket"
 
 /** Trạng thái luồng bếp: Chờ xác nhận -> Đang chế biến -> Sẵn sàng phục vụ -> (biến mất khỏi bảng) */
@@ -94,57 +94,41 @@ export type KDSFilter = "ALL" | "AWAITING_CONFIRM" | "COOKING"
 interface KitchenDisplayState {
   tickets: KDSTicketItem[]
   filter: KDSFilter
-
-  setFilter: (filter: KDSFilter) => void
-  /** Nhập số cân xong -> chuyển thẳng sang "Đang chế biến" */
-  submitWeight: (ticketId: number) => void
-  /** Bếp xác nhận đã nhận món -> chuyển sang "Đang chế biến" */
-  confirmTicket: (ticketId: number) => void
-  /** Bếp đánh dấu nấu xong -> chuyển sang "Sẵn sàng phục vụ" */
-  markCooked: (ticketId: number) => void
-  /** Phục vụ đã mang món ra bàn -> phiếu biến mất khỏi bảng bếp */
-  markServed: (ticketId: number) => void
 }
 
-export const useKitchenDisplayStore = create<KitchenDisplayState>((set) => ({
-  tickets: INITIAL_TICKETS,
-  filter: "ALL",
+const initialState: KitchenDisplayState = { tickets: INITIAL_TICKETS, filter: "ALL" }
 
-  setFilter: (filter) => set({ filter }),
-
-  submitWeight: (ticketId) =>
-    set((state) => ({
-      tickets: state.tickets.map((t) =>
-        t.id === ticketId
-          ? {
-              ...t,
-              requiresWeighing: false,
-              hint: undefined,
-              column: "COOKING",
-              timeAgo: "vừa xác nhận",
-            }
-          : t,
-      ),
-    })),
-
-  confirmTicket: (ticketId) =>
-    set((state) => ({
-      tickets: state.tickets.map((t) =>
-        t.id === ticketId ? { ...t, column: "COOKING", timeAgo: "vừa xác nhận" } : t,
-      ),
-    })),
-
-  markCooked: (ticketId) =>
-    set((state) => ({
-      tickets: state.tickets.map((t) =>
-        t.id === ticketId ? { ...t, column: "READY", timeAgo: "xong" } : t,
-      ),
-    })),
-
-  markServed: (ticketId) =>
-    set((state) => ({
-      tickets: state.tickets.filter((t) => t.id !== ticketId),
-    })),
-}))
+export const kitchenDisplaySlice = createSlice({
+  name: "kitchenDisplay",
+  initialState,
+  reducers: {
+    setFilter: (state, { payload }: PayloadAction<KDSFilter>) => {
+      state.filter = payload
+    },
+    submitWeight: (state, { payload }: PayloadAction<number>) => {
+      const ticket = state.tickets.find((item) => item.id === payload)
+      if (!ticket) return
+      ticket.requiresWeighing = false
+      ticket.hint = undefined
+      ticket.column = "COOKING"
+      ticket.timeAgo = "vừa xác nhận"
+    },
+    confirmTicket: (state, { payload }: PayloadAction<number>) => {
+      const ticket = state.tickets.find((item) => item.id === payload)
+      if (!ticket) return
+      ticket.column = "COOKING"
+      ticket.timeAgo = "vừa xác nhận"
+    },
+    markCooked: (state, { payload }: PayloadAction<number>) => {
+      const ticket = state.tickets.find((item) => item.id === payload)
+      if (!ticket) return
+      ticket.column = "READY"
+      ticket.timeAgo = "xong"
+    },
+    markServed: (state, { payload }: PayloadAction<number>) => {
+      state.tickets = state.tickets.filter((ticket) => ticket.id !== payload)
+    },
+  },
+})
 
 export type { KDSTicketStatus }

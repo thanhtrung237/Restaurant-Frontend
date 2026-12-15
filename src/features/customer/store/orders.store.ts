@@ -1,4 +1,4 @@
-import { create } from "zustand"
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type { OrderDetailStatus } from "@/types/enums"
 
 /**
@@ -28,22 +28,6 @@ export interface OrderBatch {
   /** Giờ gửi, định dạng HH:mm để hiển thị cạnh nhãn lượt */
   sentAtLabel: string
   lines: OrderedLine[]
-}
-
-interface CustomerOrdersState {
-  batches: OrderBatch[]
-  /** Thêm 1 lượt gửi mới từ Giỏ hàng — mọi dòng khởi tạo ở trạng thái PENDING (Chờ xác nhận) */
-  addBatch: (lines: Array<Omit<OrderedLine, "id" | "status">>) => OrderBatch
-  /** Khách tự huỷ 1 dòng đang ở trạng thái Chờ xác nhận (chưa được bếp nhận) */
-  cancelLine: (batchId: string, lineId: string) => void
-  /** Xoá toàn bộ lịch sử — dùng khi phiên bàn đóng / khách rời bàn */
-  clearAll: () => void
-}
-
-function genId(prefix: string) {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? `${prefix}-${crypto.randomUUID()}`
-    : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 const INITIAL_DEMO_BATCHES: OrderBatch[] = [
@@ -87,34 +71,24 @@ const INITIAL_DEMO_BATCHES: OrderBatch[] = [
   },
 ]
 
-export const useCustomerOrdersStore = create<CustomerOrdersState>((set, get) => ({
-  batches: INITIAL_DEMO_BATCHES,
-
-  addBatch: (lines) => {
-    const batch: OrderBatch = {
-      id: genId("batch"),
-      batchNumber: get().batches.length + 1,
-      sentAtLabel: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
-      lines: lines.map((line) => ({ ...line, id: genId("line"), status: "PENDING" })),
-    }
-    set((state) => ({ batches: [...state.batches, batch] }))
-    return batch
+export const customerOrdersSlice = createSlice({
+  name: "customerOrders",
+  initialState: { batches: INITIAL_DEMO_BATCHES },
+  reducers: {
+    addBatch: (state, { payload }: PayloadAction<OrderBatch>) => {
+      state.batches.push(payload)
+    },
+    cancelLine: (state, { payload }: PayloadAction<{ batchId: string; lineId: string }>) => {
+      const line = state.batches
+        .find((batch) => batch.id === payload.batchId)
+        ?.lines.find((item) => item.id === payload.lineId)
+      if (line) line.status = "CANCELLED"
+    },
+    clearAll: (state) => {
+      state.batches = []
+    },
   },
-
-  cancelLine: (batchId, lineId) =>
-    set((state) => ({
-      batches: state.batches.map((b) =>
-        b.id !== batchId
-          ? b
-          : {
-              ...b,
-              lines: b.lines.map((l) => (l.id === lineId ? { ...l, status: "CANCELLED" } : l)),
-            },
-      ),
-    })),
-
-  clearAll: () => set({ batches: [] }),
-}))
+})
 
 /** Tổng tiền các dòng CHƯA bị huỷ trên toàn phiên — dùng cho "Tạm tính" ở Món đã gọi / Yêu cầu tính tiền */
 export function selectOrderedSubtotal(batches: OrderBatch[]): number {

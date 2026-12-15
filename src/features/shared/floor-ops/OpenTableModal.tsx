@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import * as React from "react"
 import {
   Dialog,
@@ -15,7 +16,6 @@ import {
   openSessionLegacy,
   useConfirmOpenSession,
 } from "@/features/shared/floor-ops/api"
-import { useAuthStore } from "@/stores/auth.store"
 import { useToast } from "@/hooks/use-toast"
 
 interface OpenTableModalProps {
@@ -41,7 +41,7 @@ interface OpenTableModalProps {
  */
 export function OpenTableModal({ isOpen, table, session, onClose }: OpenTableModalProps) {
   const { toast } = useToast()
-  const branchId = useAuthStore((s) => s.branchId)
+  const branchId = useAppSelector(({ auth: s }) => s.branchId)
   const [guestCount, setGuestCount] = React.useState<number>(2)
   const [note, setNote] = React.useState<string>("")
 

@@ -1,3 +1,4 @@
+import { useAppSelector, cartActions } from "@/app/store"
 import * as React from "react"
 import { useNavigate, useParams, generatePath } from "react-router-dom"
 import { ChevronLeft, Soup, Tag, Lightbulb } from "lucide-react"
@@ -11,8 +12,6 @@ import {
   useOptionItemsByGroup,
   useBranchMenu,
 } from "@/features/customer/api"
-import { useCustomerCartStore } from "@/features/customer/store/cart.store"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
 import { minimumDishOptions } from "@/features/customer/hooks/use-quick-add-dish"
 import { useBillLocked } from "@/features/customer/hooks/use-bill-locked"
 import { useGoBack } from "@/hooks/use-go-back"
@@ -51,7 +50,9 @@ export default function DishDetailPage() {
   // viên xác nhận mở bàn — chặn ở đây để không lọt qua đường vòng này.
   // QD-09: phien da yeu cau tinh tien -> khoa goi them mon (nguon: trang thai phien o BE)
   const billLocked = useBillLocked()
-  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
+  const tableSession = useAppSelector(({ customerSession: s }) =>
+    s.qrCode === qrCode ? s.tableSession : null,
+  )
   const isTableOpenConfirmed = tableSession?.status === "SERVING"
 
   const branchId = tableSession?.branchId
@@ -196,7 +197,7 @@ export default function DishDetailPage() {
       0,
     )
 
-    useCustomerCartStore.getState().addLine({
+    cartActions.addLine({
       dishId: String(dish.id),
       name: dish.name,
       imageUrl: dish.imageUrl || "",

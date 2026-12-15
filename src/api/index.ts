@@ -3,7 +3,7 @@
  *
  * Mỗi file gồm 2 lớp:
  * 1. Hàm gọi endpoint thuần (`getBranch`, `createOrder`, ...) — không phụ thuộc React,
- *    dùng được cả ngoài component (vd trong Zustand store, trong loader).
+ *    dùng được cả ngoài component (ví dụ trong loader hoặc hàm xử lý nghiệp vụ).
  * 2. Hook React Query (`useBranch`, `useCreateOrder`, ...) — bọc thêm cache + invalidate.
  *
  * Các `features/<feature>/api/index.ts` chỉ re-export lại phần mà feature đó dùng,

@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { useState, useMemo, useRef } from "react"
 import { useSearchParams } from "react-router-dom"
 import { Plus } from "lucide-react"
@@ -17,7 +18,6 @@ import { MonTab } from "./components/MonTab"
 import { DanhMucTab } from "./components/DanhMucTab"
 import { OptionGroupTab } from "./components/OptionGroupTab"
 import { BranchMenuManagementTab } from "@/features/shared/branch-menu"
-import { useAuthStore } from "@/stores/auth.store"
 import { useToast } from "@/hooks/use-toast"
 import { getErrorMessage } from "@/lib/http"
 import {
@@ -74,7 +74,7 @@ import type { MenuTabType, DishItem, CategoryItem } from "./types"
  */
 export default function MenuManagementPage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const role = useAuthStore((s) => s.role)
+  const role = useAppSelector(({ auth: s }) => s.role)
   const isRestaurantAdmin = role === APP_ROLE.RESTAURANT_ADMIN
   const isBranchManager = role === APP_ROLE.BRANCH_MANAGER
 
@@ -94,8 +94,8 @@ export default function MenuManagementPage() {
   const [localBranchId, setLocalBranchId] = useState<number | null>(null)
 
   const { toast } = useToast()
-  const restaurantId = useAuthStore((s) => s.account?.restaurantId)
-  const scopeBranchId = useAuthStore((s) => s.branchId)
+  const restaurantId = useAppSelector(({ auth: s }) => s.account?.restaurantId)
+  const scopeBranchId = useAppSelector(({ auth: s }) => s.branchId)
 
   // ---- Dữ liệu thật ----
   const categoriesQuery = useCategoriesByRestaurant(restaurantId)

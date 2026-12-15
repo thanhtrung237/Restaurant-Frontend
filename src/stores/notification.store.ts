@@ -1,22 +1,18 @@
-import { create } from "zustand"
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 
-interface NotificationRing {
+interface NotificationState {
   ringingBranch: number | null
-  ring: (branchId: number) => void
-  stop: () => void
 }
 
-let timeout: ReturnType<typeof setTimeout> | undefined
+const initialState: NotificationState = { ringingBranch: null }
 
-export const useNotificationRing = create<NotificationRing>((set) => ({
-  ringingBranch: null,
-  ring: (branchId) => {
-    clearTimeout(timeout)
-    set({ ringingBranch: branchId })
-    timeout = setTimeout(() => set({ ringingBranch: null }), 60_000)
+export const notificationSlice = createSlice({
+  name: "notification",
+  initialState,
+  reducers: {
+    ring: (state, { payload }: PayloadAction<number>) => {
+      state.ringingBranch = payload
+    },
+    stop: () => initialState,
   },
-  stop: () => {
-    clearTimeout(timeout)
-    set({ ringingBranch: null })
-  },
-}))
+})

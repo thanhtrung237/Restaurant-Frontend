@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { useCashierWaiter } from "@/hooks/use-cashier-waiter"
 import { APP_ROLE } from "@/config/roles"
 import {
@@ -32,7 +33,6 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { SearchInput } from "@/components/common/SearchInput"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { useToast } from "@/hooks/use-toast"
-import { useAuthStore } from "@/stores/auth.store"
 import { cn } from "@/lib/utils"
 import { formatCurrency } from "@/lib/format"
 import { useFloorWorkspace } from "./use-floor-workspace"
@@ -121,7 +121,7 @@ export function TakeawayOrders({
 }) {
   const { toast } = useToast()
   const navigate = useNavigate()
-  const role = useAuthStore((state) => state.role)
+  const role = useAppSelector(({ auth: state }) => state.role)
   const { allowed: canAlsoServe } = useCashierWaiter()
   const kitchenPath =
     role === APP_ROLE.RESTAURANT_ADMIN

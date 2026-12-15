@@ -13,11 +13,12 @@
  *    - 1 assignment         → vào thẳng, không cần chọn.
  *    - >1 assignment        → hiện bước "Chọn vai trò / chi nhánh" (tài khoản có thể
  *      được phân nhiều vai trò ở nhiều chi nhánh khác nhau).
- * 4. `setSession()` vào `useAuthStore` rồi điều hướng bằng `resolvePostLoginTarget`:
+ * 4. `authActions.setSession()` cập nhật Redux rồi điều hướng bằng `resolvePostLoginTarget`:
  *    quay lại trang bị `RequireAuth` chặn CHỈ KHI trang đó thuộc khu vực của vai trò
  *    vừa chọn và không phải trang auth / trang 403; ngược lại về `ROLE_HOME[role]`.
  */
 
+import { authActions } from "@/app/store"
 import * as React from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { Eye, EyeOff, Loader2, ChevronRight, ShieldCheck } from "lucide-react"
@@ -28,7 +29,6 @@ import { getAccount } from "@/api/accounts.api"
 import { getAssignmentsByAccount } from "@/api/assignments.api"
 import { getErrorMessage, isApiStatus } from "@/lib/http"
 import { clearTokens, setAccessToken } from "@/lib/auth-token"
-import { useAuthStore } from "@/stores/auth.store"
 import { mapRoleCodeToAppRole, APP_ROLE_LABEL, APP_ROLE, type AppRole } from "@/config/roles"
 import { resolvePostLoginTarget } from "@/app/router/post-login-target"
 import type { Account, Assignment } from "@/types/models"
@@ -114,7 +114,7 @@ async function discardLogin() {
 export default function LoginPage({ platform = false }: { platform?: boolean }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const setSession = useAuthStore((s) => s.setSession)
+  const setSession = authActions.setSession
   const loginMutation = useLoginMutation()
   const rememberKey = platform ? "platform_remember_login" : "remember_login"
   const usernameKey = platform ? "platform_saved_username" : "saved_username"

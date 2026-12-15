@@ -1,4 +1,4 @@
-import { create } from "zustand"
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type { PaymentMethod } from "@/types/enums"
 
 export type CustomerPaymentStatus = "PENDING" | "PAID" | "FAILED"
@@ -12,39 +12,30 @@ interface CustomerPaymentState {
    * orders.store nữa (tránh trường hợp orders.store đổi giữa chừng làm lệch số đã hiển thị QR). */
   amount: number | null
   method: PaymentMethod | null
-
-  /** Bắt đầu 1 lượt thanh toán mới (vào Thanh toán QR) — sinh số hoá đơn + chốt số tiền */
-  startPayment: (payload: { amount: number }) => string
-  markPaid: (method: PaymentMethod) => void
-  markFailed: () => void
-  /** Huỷ thanh toán đang chờ (khách bấm "Huỷ và quay lại hoá đơn tạm tính") — không phải lỗi */
-  reset: () => void
 }
 
-function genInvoiceNumber() {
-  // TODO(api): thay bằng invoiceNumber thật do BE cấp (đánh số riêng theo chi nhánh, xem Invoice.model.ts)
-  return `#${1000 + Math.floor(Math.random() * 9000)}`
-}
-
-export const useCustomerPaymentStore = create<CustomerPaymentState>((set) => ({
+const initialState: CustomerPaymentState = {
   invoiceNumber: null,
   status: null,
   amount: null,
   method: null,
+}
 
-  startPayment: ({ amount }) => {
-    const invoiceNumber = genInvoiceNumber()
-    set({ invoiceNumber, amount, status: "PENDING", method: null })
-    return invoiceNumber
+export const customerPaymentSlice = createSlice({
+  name: "customerPayment",
+  initialState,
+  reducers: {
+    startPayment: (
+      _state,
+      { payload }: PayloadAction<{ invoiceNumber: string; amount: number }>,
+    ): CustomerPaymentState => ({ ...payload, status: "PENDING", method: null }),
+    markPaid: (state, { payload }: PayloadAction<PaymentMethod>) => {
+      state.status = "PAID"
+      state.method = payload
+    },
+    markFailed: (state) => {
+      state.status = "FAILED"
+    },
+    reset: () => initialState,
   },
-
-  markPaid: (method) =>
-    set({
-      status: "PAID",
-      method,
-    }),
-
-  markFailed: () => set({ status: "FAILED" }),
-
-  reset: () => set({ invoiceNumber: null, status: null, amount: null, method: null }),
-}))
+})

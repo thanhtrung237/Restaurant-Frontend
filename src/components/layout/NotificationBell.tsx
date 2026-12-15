@@ -1,3 +1,4 @@
+import { store, useAppSelector, notificationActions } from "@/app/store"
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import {
@@ -26,9 +27,7 @@ import {
 } from "@/api/staff-notifications.api"
 import { getTableSession } from "@/api/table-sessions.api"
 import { getNotificationDestination } from "@/features/shared/floor-ops/notification-navigation"
-import { useAuthStore } from "@/stores/auth.store"
 import { useCashierWaiter } from "@/hooks/use-cashier-waiter"
-import { useNotificationRing } from "@/stores/notification.store"
 import { useToast } from "@/hooks/use-toast"
 import { isApiStatus } from "@/lib/http"
 import { cn } from "@/lib/utils"
@@ -105,8 +104,8 @@ export function NotificationBell({
 }) {
   const { branchId, enabled, inbox, action } = useStaffInbox()
   const { allowed: canAlsoServe } = useCashierWaiter()
-  const ringingBranch = useNotificationRing((state) => state.ringingBranch)
-  const stop = useNotificationRing((state) => state.stop)
+  const ringingBranch = useAppSelector(({ notification: state }) => state.ringingBranch)
+  const stop = notificationActions.stop
   const ringing = ringingBranch != null && ringingBranch === branchId
   const navigate = useNavigate()
   const { toast } = useToast()
@@ -126,9 +125,9 @@ export function NotificationBell({
   async function openNotification(item: StaffNotification) {
     if (openingId != null) return
     setOpeningId(item.id)
-    const accountId = useAuthStore.getState().account?.id
+    const accountId = store.getState().auth.account?.id
     const stillCurrent = () => {
-      const current = useAuthStore.getState()
+      const current = store.getState().auth
       return current.branchId === item.branchId && current.account?.id === accountId
     }
     function finish() {
@@ -150,7 +149,7 @@ export function NotificationBell({
       const destination = getNotificationDestination(
         item,
         session,
-        useAuthStore.getState().role,
+        store.getState().auth.role,
         canAlsoServe,
       )
       if (destination) {

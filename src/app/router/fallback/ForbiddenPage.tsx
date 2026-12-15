@@ -1,5 +1,5 @@
+import { useAppSelector } from "@/app/store"
 import { useNavigate } from "react-router-dom"
-import { useAuthStore } from "@/stores/auth.store"
 import { APP_ROLE_LABEL } from "@/config/roles"
 import { ROLE_HOME } from "@/app/router/RoleHomeRedirect"
 import { AUTH_PATHS } from "@/app/router/paths"
@@ -8,7 +8,7 @@ import { useLogout } from "@/features/auth/hooks/useLogout"
 
 export default function ForbiddenPage() {
   const navigate = useNavigate()
-  const role = useAuthStore((s) => s.role)
+  const role = useAppSelector(({ auth: s }) => s.role)
   const { logout, isLoggingOut } = useLogout()
 
   function handleGoHome() {

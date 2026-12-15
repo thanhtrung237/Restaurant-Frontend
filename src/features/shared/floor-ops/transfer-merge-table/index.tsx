@@ -1,10 +1,10 @@
+import { useAppSelector } from "@/app/store"
 import * as React from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { ArrowRight, Info, ChevronDown } from "lucide-react"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/hooks/use-toast"
-import { useAuthStore } from "@/stores/auth.store"
 import { APP_ROLE } from "@/config/roles"
 import {
   WAITER_PATHS,
@@ -31,8 +31,8 @@ export default function TransferMergeTablePage() {
   const location = useLocation()
   const { toast } = useToast()
 
-  const role = useAuthStore((s) => s.role)
-  const branchId = useAuthStore((s) => s.branchId)
+  const role = useAppSelector(({ auth: s }) => s.role)
+  const branchId = useAppSelector(({ auth: s }) => s.branchId)
 
   // Đọc state hoặc query params truyền tới nếu có
   const navState =

@@ -1,4 +1,4 @@
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
+import { useAppSelector } from "@/app/store"
 import { useTableSession } from "@/api/table-sessions.api"
 
 /** Nhịp hỏi lại backend — đủ nhanh để khách thấy đổi trạng thái gần như tức thì. */
@@ -17,8 +17,8 @@ const POLL_MS = 3000
  * lưu xuống trình duyệt, nên không sống dai.
  */
 export function useBillLocked(): boolean {
-  const tableSession = useCustomerSessionStore((s) => s.tableSession)
-  const pendingBillSessionId = useCustomerSessionStore((s) => s.pendingBillSessionId)
+  const tableSession = useAppSelector(({ customerSession: s }) => s.tableSession)
+  const pendingBillSessionId = useAppSelector(({ customerSession: s }) => s.pendingBillSessionId)
 
   const sessionId = tableSession?.id
   const { data: liveSession } = useTableSession(sessionId, { refetchInterval: POLL_MS })

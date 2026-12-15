@@ -1,10 +1,10 @@
+import { useAppSelector, customerSessionActions } from "@/app/store"
 import * as React from "react"
 import { useNavigate, useParams, generatePath } from "react-router-dom"
 import { Check, Info, FileText, AlertTriangle } from "lucide-react"
 import { CUSTOMER_PATHS } from "@/app/router/paths"
 import { useRequestPayment } from "@/features/customer/api"
 import { useTableSession } from "@/api/table-sessions.api"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
 import { formatVnd } from "@/features/customer/lib/pricing"
 import { useBill } from "@/hooks/useBill"
 
@@ -20,11 +20,11 @@ export default function RequestBillPage() {
   const navigate = useNavigate()
   const { qrCode } = useParams<{ qrCode: string }>()
 
-  const tableSession = useCustomerSessionStore((s) => s.tableSession)
+  const tableSession = useAppSelector(({ customerSession: s }) => s.tableSession)
   const tableName = tableSession?.tableName || "Bàn"
   const tableSessionId = tableSession?.id
 
-  const markBillRequested = useCustomerSessionStore((s) => s.markBillRequested)
+  const markBillRequested = customerSessionActions.markBillRequested
 
   const requestPaymentMutation = useRequestPayment()
 

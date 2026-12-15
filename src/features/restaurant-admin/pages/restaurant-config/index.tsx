@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import * as React from "react"
 import { Link } from "react-router-dom"
 import { Printer } from "lucide-react"
@@ -6,7 +7,6 @@ import { StickyActionBar } from "@/components/layout/StickyActionBar"
 import { useToast } from "@/hooks/use-toast"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { getErrorMessage } from "@/lib/http"
-import { useAuthStore } from "@/stores/auth.store"
 import { useRestaurant, useUpdateRestaurant } from "@/api/restaurants.api"
 import { RestaurantConfigTab } from "./components/RestaurantConfigTab"
 import type { RestaurantInfoConfig } from "./types"
@@ -32,7 +32,7 @@ const EMPTY_INFO: RestaurantInfoConfig = {
  */
 export default function RestaurantConfigPage() {
   const { toast } = useToast()
-  const restaurantId = useAuthStore((s) => s.account?.restaurantId)
+  const restaurantId = useAppSelector(({ auth: s }) => s.account?.restaurantId)
 
   const { data: restaurant, isLoading, isError, error } = useRestaurant(restaurantId)
   const updateRestaurant = useUpdateRestaurant()

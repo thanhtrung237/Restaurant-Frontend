@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { useState } from "react"
 import { Monitor, Plus, Printer as PrinterIcon, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -12,7 +13,6 @@ import {
 } from "@/components/ui/dialog"
 import { useCategoriesByRestaurant } from "@/api/categories.api"
 import { getErrorMessage } from "@/lib/http"
-import { useAuthStore } from "@/stores/auth.store"
 import {
   deletePrinter,
   jobStatus,
@@ -56,7 +56,7 @@ export function ManagedPrinters({
   jobs: PrintJob[]
   refresh: () => void
 }) {
-  const restaurantId = useAuthStore((state) => state.account?.restaurantId)
+  const restaurantId = useAppSelector(({ auth: state }) => state.account?.restaurantId)
   const { data: categories } = useCategoriesByRestaurant(restaurantId ?? undefined)
   const [wizard, setWizard] = useState<Printer | "new">()
   const [pairing, setPairing] = useState(false)

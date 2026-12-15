@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { useState, useSyncExternalStore } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, Monitor, Printer } from "lucide-react"
@@ -16,7 +17,6 @@ import { Switch } from "@/components/ui/switch"
 import { toast } from "@/hooks/use-toast"
 import { getErrorMessage, isApiStatus } from "@/lib/http"
 import { printReceiptWithTitle } from "@/lib/receipt-paper"
-import { useAuthStore } from "@/stores/auth.store"
 import { APP_ROLE } from "@/config/roles"
 import {
   receiptAutoPrintEnabled,
@@ -29,9 +29,9 @@ import { getPrinting } from "./managed-api"
 import { ManagedPrinters } from "./ManagedPrinters"
 
 export default function PrinterSettingsPage() {
-  const activeBranchId = useAuthStore((state) => state.branchId)
-  const role = useAuthStore((state) => state.role)
-  const restaurantId = useAuthStore((state) => state.account?.restaurantId)
+  const activeBranchId = useAppSelector(({ auth: state }) => state.branchId)
+  const role = useAppSelector(({ auth: state }) => state.role)
+  const restaurantId = useAppSelector(({ auth: state }) => state.account?.restaurantId)
   const isAdmin = role === APP_ROLE.RESTAURANT_ADMIN
   const branches = useBranchesByRestaurant(isAdmin ? restaurantId : undefined)
   const [selectedBranch, setSelectedBranch] = useState<number>()

@@ -1,3 +1,4 @@
+import { useAppSelector, customerSessionActions, customerPaymentActions } from "@/app/store"
 import * as React from "react"
 import { getBranchIdFromTableQr } from "@/features/customer/lib/table-qr"
 import { reportPaymentQrOpened } from "@/api/invoices.api"
@@ -17,8 +18,6 @@ import {
   getOpenSessionByTable,
   useCallStaff,
 } from "@/features/customer/api"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
-import { useCustomerPaymentStore } from "@/features/customer/store/payment.store"
 import { formatVnd } from "@/features/customer/lib/pricing"
 import { useBill } from "@/hooks/useBill"
 
@@ -47,8 +46,10 @@ export default function PaymentQrPage() {
   const { qrCode } = useParams<{ qrCode: string }>()
   const { toast } = useToast()
 
-  const tableSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
-  const setSession = useCustomerSessionStore((s) => s.setSession)
+  const tableSession = useAppSelector(({ customerSession: s }) =>
+    s.qrCode === qrCode ? s.tableSession : null,
+  )
+  const setSession = customerSessionActions.setSession
 
   const branchId = tableSession?.branchId ?? getBranchIdFromTableQr(qrCode)
 
@@ -75,9 +76,9 @@ export default function PaymentQrPage() {
   const tableName = tableSession?.tableName || tableByQr?.name || "Bàn"
   const tableCode = tableName.replace(/^Bàn\s*/, "")
   const tableSessionId = tableSession?.id
-  const startPayment = useCustomerPaymentStore((s) => s.startPayment)
-  const markPaid = useCustomerPaymentStore((s) => s.markPaid)
-  const markFailed = useCustomerPaymentStore((s) => s.markFailed)
+  const startPayment = customerPaymentActions.startPayment
+  const markPaid = customerPaymentActions.markPaid
+  const markFailed = customerPaymentActions.markFailed
 
   const [secondsLeft, setSecondsLeft] = React.useState(QR_EXPIRES_SECONDS)
 

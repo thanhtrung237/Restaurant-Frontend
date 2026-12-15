@@ -132,11 +132,10 @@ export function getAnomalyInvestigations({ branchIds, from, to }: InvestigationW
   })
 }
 
-// ── FR-RPT-05: Export Report (.xlsx / .csv) ─────────────────────────
+// ── FR-RPT-05: Export Report (.xlsx) ────────────────────────────────
 
 export interface ExportReportParams {
   type: "REVENUE" | "HOURLY" | "BRANCH_COMPARISON"
-  format: "xlsx" | "csv"
   branchIds?: number[]
   restaurantId?: number
   from: string
@@ -148,7 +147,7 @@ export async function downloadReportFile(params: ExportReportParams): Promise<vo
   const response = await http.get("/reports/export", {
     params: {
       type: params.type,
-      format: params.format,
+      format: "xlsx",
       branchIds:
         params.branchIds && params.branchIds.length > 0 ? params.branchIds.join(",") : undefined,
       restaurantId: params.restaurantId,
@@ -178,15 +177,12 @@ export async function downloadReportFile(params: ExportReportParams): Promise<vo
         : params.type === "BRANCH_COMPARISON"
           ? `bao-cao-so-sanh-chi-nhanh-${dateStr}`
           : `bao-cao-doanh-thu-${dateStr}`
-    filename = `${base}.${params.format}`
+    filename = `${base}.xlsx`
   }
 
-  const mimeType =
-    params.format === "csv"
-      ? "text/csv;charset=utf-8"
-      : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
-  const blob = new Blob([response.data], { type: mimeType })
+  const blob = new Blob([response.data], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  })
   const blobUrl = window.URL.createObjectURL(blob)
   const anchor = document.createElement("a")
   anchor.href = blobUrl

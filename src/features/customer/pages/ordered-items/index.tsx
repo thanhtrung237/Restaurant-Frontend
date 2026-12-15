@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import * as React from "react"
 import { useNavigate, useParams, generatePath } from "react-router-dom"
 import { ChevronLeft, Bell, ClipboardList, AlertTriangle, ReceiptText } from "lucide-react"
@@ -21,8 +22,8 @@ import {
   useCallStaff,
 } from "@/features/customer/api"
 import { useStaffCall } from "@/api/order-details.api"
-import { useCustomerSessionStore } from "@/features/customer/store/session.store"
 import { useBillLocked } from "@/features/customer/hooks/use-bill-locked"
+import { isApiStatus } from "@/lib/http"
 import { isBillableDetail } from "@/lib/order-detail-billing"
 import { cn } from "@/lib/utils"
 import type { OrderDetail } from "@/types/models"
@@ -43,7 +44,7 @@ export default function OrderedItemsPage() {
   const goBack = useGoBack(generatePath(CUSTOMER_PATHS.MENU, { qrCode: qrCode ?? "" }))
   const { toast } = useToast()
 
-  const tableSession = useCustomerSessionStore((s) => s.tableSession)
+  const tableSession = useAppSelector(({ customerSession: s }) => s.tableSession)
   const tableName = tableSession?.tableName || "Bàn"
   const tableSessionId = tableSession?.id
 
@@ -54,12 +55,35 @@ export default function OrderedItemsPage() {
     data: orderDetails = [],
     isLoading,
     error,
+    refetch,
   } = useOrderDetailsBySession(tableSessionId, undefined, { refetchInterval: 5000 })
 
   const billLocked = useBillLocked()
   const cancelBeforeKitchenMutation = useCancelBeforeKitchen()
   const staffCallMutation = useStaffCall()
   const [reportedItemIds, setReportedItemIds] = React.useState<Set<number>>(new Set())
+
+  function handleCancelItem(detail: OrderDetail) {
+    if (billLocked || detail.status !== "PENDING" || cancelBeforeKitchenMutation.isPending) return
+
+    cancelBeforeKitchenMutation.mutate(detail.id, {
+      onSuccess: () => {
+        toast({
+          title: "Đã hủy món",
+          description: `Món "${detail.dishName}" đã được bỏ khỏi tạm tính.`,
+          variant: "success",
+        })
+      },
+      onError: (error) => {
+        if (isApiStatus(error, 409)) void refetch()
+        toast({
+          title: "Không thể hủy món",
+          description: error.message,
+          variant: "danger",
+        })
+      },
+    })
+  }
 
   function handleStaffCall(detail: OrderDetail) {
     if (reportedItemIds.has(detail.id)) {
@@ -348,15 +372,14 @@ export default function OrderedItemsPage() {
                           {detail.status === "PENDING" && !billLocked ? (
                             <button
                               type="button"
-                              onClick={() =>
-                                toast({
-                                  title: "Chức năng hủy món đang phát triển",
-                                  variant: "info",
-                                })
-                              }
-                              className="inline-flex items-center justify-center rounded-full border border-border-default bg-white px-3.5 py-1.5 text-xs font-semibold text-status-danger transition-colors hover:bg-status-danger-subtle active:scale-95"
+                              onClick={() => handleCancelItem(detail)}
+                              disabled={cancelBeforeKitchenMutation.isPending}
+                              className="inline-flex items-center justify-center rounded-full border border-border-default bg-white px-3.5 py-1.5 text-xs font-semibold text-status-danger transition-colors hover:bg-status-danger-subtle active:scale-95 disabled:opacity-50"
                             >
-                              Hủy món
+                              {cancelBeforeKitchenMutation.isPending &&
+                              cancelBeforeKitchenMutation.variables === detail.id
+                                ? "Đang hủy..."
+                                : "Hủy món"}
                             </button>
                           ) : detail.status === "PREPARING" ? (
                             <button
@@ -415,7 +438,9 @@ export default function OrderedItemsPage() {
               <button
                 type="button"
                 onClick={handleRequestBillClick}
-                disabled={!billLocked && !hasBillableItem}
+                disabled={
+                  cancelBeforeKitchenMutation.isPending || (!billLocked && !hasBillableItem)
+                }
                 className="mt-3 flex h-12 w-full items-center justify-center rounded-[16px] border border-brand-primary bg-white text-base font-bold text-brand-primary transition-colors hover:bg-brand-primary-subtle/30 active:scale-[0.99] disabled:cursor-not-allowed disabled:border-border-default disabled:text-text-tertiary disabled:hover:bg-white"
               >
                 {billLocked ? "Xem yêu cầu tính tiền" : "Yêu cầu tính tiền"}

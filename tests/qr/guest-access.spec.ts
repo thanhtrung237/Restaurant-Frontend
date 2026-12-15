@@ -106,6 +106,69 @@ test("guest support buttons send authorized calls and report the API result", as
   expect(requests).toBe(3)
 })
 
+test("guests can cancel a pending dish and see when the kitchen has already accepted it", async ({
+  page,
+}) => {
+  const qrCode = "QR-B1-T1"
+  const activeSession = { ...session, status: "SERVING" }
+  const items = [
+    { id: 51, orderId: 5, dishName: "Gỏi cuốn", quantity: 1, price: 49000, status: "PENDING" },
+    { id: 52, orderId: 5, dishName: "Cơm gà", quantity: 1, price: 60000, status: "PENDING" },
+  ]
+  await page.addInitScript(
+    ({ token, session, qrCode }) => {
+      sessionStorage.setItem(
+        "restaurant-guest-credential-v1",
+        JSON.stringify({ sessionId: session.id, token }),
+      )
+      localStorage.setItem(
+        "pho-viet-customer-session",
+        JSON.stringify({ state: { qrCode, tableSession: session }, version: 2 }),
+      )
+    },
+    { token: TOKEN, session: activeSession, qrCode },
+  )
+  await page.route("**/ws/**", (route) => route.abort())
+  await page.route("**/api/v1/**", (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (path.endsWith("/cancel")) {
+      expect(request.method()).toBe("POST")
+      expect(request.headers()["x-guest-token"]).toBe(TOKEN)
+      if (path.endsWith("/51/cancel")) {
+        items[0].status = "CANCELLED"
+        return route.fulfill({ json: { data: { ...items[0], isBillable: false } } })
+      }
+      expect(path).toMatch(/\/52\/cancel$/)
+      items[1].status = "PREPARING"
+      return route.fulfill({ status: 409, json: { message: "Món đã được bếp xác nhận." } })
+    }
+    const data: Record<string, unknown> = {
+      "/api/v1/order-details/session/10": items.map((item) => ({
+        ...item,
+        isBillable: item.status !== "CANCELLED",
+      })),
+      "/api/v1/tables/branch/1/qr/QR-B1-T1": { id: table.tableId, name: table.tableName },
+      "/api/v1/table-sessions/10": activeSession,
+      "/api/v1/table-sessions/table/1/open": activeSession,
+      "/api/v1/guest/table": table,
+    }
+    return route.fulfill({ json: { data: data[path] ?? [] } })
+  })
+
+  await page.goto(`/table/${qrCode}/ordered-items`)
+  const subtotal = page.getByText("Tạm tính", { exact: true }).locator("..")
+  await expect(subtotal).toContainText("109.000đ")
+  await page.getByRole("button", { name: "Hủy món", exact: true }).first().click()
+  await expect(page.getByText("Đã hủy món", { exact: true })).toBeVisible()
+  await expect(subtotal).toContainText("60.000đ")
+
+  await page.getByRole("button", { name: "Hủy món", exact: true }).click()
+  await expect(page.getByText("Món đã được bếp xác nhận.", { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Hủy món", exact: true })).toHaveCount(0)
+  await expect(subtotal).toContainText("60.000đ")
+})
+
 test("the customer domain guides guests without a QR code and opens a scanned table", async ({
   page,
   baseURL,

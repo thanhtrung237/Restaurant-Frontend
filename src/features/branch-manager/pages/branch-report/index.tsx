@@ -1,5 +1,5 @@
+import { useAppSelector } from "@/app/store"
 import { useBranchOperationalPermissions } from "@/api/operational-permissions.api"
-import { useAuthStore } from "@/stores/auth.store"
 import { ReportDashboard } from "@/features/shared/reports/ReportDashboard"
 
 /**
@@ -8,7 +8,7 @@ import { ReportDashboard } from "@/features/shared/reports/ReportDashboard"
  * Nguồn: Desktop / Báo cáo (Báo cáo.png)
  */
 export default function BranchReportPage() {
-  const branchId = useAuthStore((state) => state.branchId)
+  const branchId = useAppSelector(({ auth: state }) => state.branchId)
   const access = useBranchOperationalPermissions(branchId)
   if (access.isLoading)
     return (

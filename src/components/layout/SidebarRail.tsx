@@ -1,9 +1,9 @@
+import { useAppSelector } from "@/app/store"
 import { NavLink, useLocation } from "react-router-dom"
 import { LogOut } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { BranchSwitcher } from "@/components/layout/BranchSwitcher"
 import { useLogout } from "@/features/auth/hooks/useLogout"
-import { useAuthStore } from "@/stores/auth.store"
 import { useCashierWaiter } from "@/hooks/use-cashier-waiter"
 import { APP_ROLE_LABEL } from "@/config/roles"
 import { flattenNavItems, isNavItemActive } from "@/config/nav-utils"
@@ -27,8 +27,8 @@ export function SidebarRail({
   className?: string
   toggle?: React.ReactNode
 }) {
-  const account = useAuthStore((s) => s.account)
-  const role = useAuthStore((s) => s.role)
+  const account = useAppSelector(({ auth: s }) => s.account)
+  const role = useAppSelector(({ auth: s }) => s.role)
   const { logout, isLoggingOut } = useLogout()
   const { pathname } = useLocation()
 

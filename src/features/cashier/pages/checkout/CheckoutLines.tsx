@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useInvoiceBySession } from "@/api/invoices.api"
@@ -15,7 +16,6 @@ import { APP_ROLE } from "@/config/roles"
 import { useToast } from "@/hooks/use-toast"
 import { apiPost, getErrorMessage } from "@/lib/http"
 import { qk } from "@/lib/query-keys"
-import { useAuthStore } from "@/stores/auth.store"
 import type { OrderDetail, TableSession } from "@/types/models"
 import { groupInvoiceLines, type InvoiceLine } from "../e-invoice/invoice-lines"
 
@@ -32,7 +32,7 @@ export function CheckoutLines({
   busy?: boolean
   onAdjusted?: () => void
 }) {
-  const role = useAuthStore((state) => state.role)
+  const role = useAppSelector(({ auth: state }) => state.role)
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const { data: invoice, isSuccess } = useInvoiceBySession(session.id)

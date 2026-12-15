@@ -1,3 +1,6 @@
+import { toast } from "sonner"
+import { downloadExcel } from "@/lib/export-excel"
+import { useAppSelector } from "@/app/store"
 import { useMemo, useState } from "react"
 import { useQueries } from "@tanstack/react-query"
 import { Link, generatePath, useNavigate, useSearchParams } from "react-router-dom"
@@ -5,6 +8,7 @@ import { ChevronRight } from "lucide-react"
 import { useBranch, useBranchesByRestaurant } from "@/api/branches.api"
 import { getInvoicesByBranch } from "@/api/invoices.api"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { ExportReportButton } from "@/components/common/ExportReportButton"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
@@ -23,7 +27,6 @@ import { RESTAURANT_ADMIN_PATHS } from "@/app/router/paths/restaurant-admin.path
 import { APP_ROLE } from "@/config/roles"
 import { vietnamTodayKey } from "@/lib/calendar-range"
 import { qk } from "@/lib/query-keys"
-import { useAuthStore } from "@/stores/auth.store"
 import { INVOICE_STATUS_LABEL } from "@/types/enums"
 import type { InvoiceListItem } from "@/types/models"
 import { InvoiceFilterBar } from "./InvoiceFilterBar"
@@ -60,9 +63,9 @@ const badgeVariants = {
 export default function InvoiceListPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const role = useAuthStore((state) => state.role)
-  const activeBranchId = useAuthStore((state) => state.branchId)
-  const restaurantId = useAuthStore((state) => state.account?.restaurantId)
+  const role = useAppSelector(({ auth: state }) => state.role)
+  const activeBranchId = useAppSelector(({ auth: state }) => state.branchId)
+  const restaurantId = useAppSelector(({ auth: state }) => state.account?.restaurantId)
   const isRestaurantAdmin = role === APP_ROLE.RESTAURANT_ADMIN
   const branchDirectory = useBranchesByRestaurant(
     isRestaurantAdmin ? (restaurantId ?? undefined) : undefined,
@@ -102,6 +105,7 @@ export default function InvoiceListPage() {
 
   const [today] = useState(vietnamTodayKey)
   const [resetVersion, setResetVersion] = useState(0)
+  const [exporting, setExporting] = useState(false)
   const filters = useMemo(() => readInvoiceFilters(searchParams, today), [searchParams, today])
   const oldestFirst = searchParams.get("sort") === "oldest"
   const locations = getInvoiceLocations(invoices)
@@ -218,14 +222,21 @@ export default function InvoiceListPage() {
           setSearchParams(next, { replace: true, flushSync: true })
         }}
       />
-      <Button
-        variant="outline"
-        className="h-11 rounded-xl"
+      <ExportReportButton
+        className="lg:px-4"
+        isExporting={exporting}
         disabled={statsUnavailable || filtered.length === 0}
-        onClick={() => exportInvoices(filtered, allBranches)}
-      >
-        Xuất báo cáo
-      </Button>
+        onClick={async () => {
+          setExporting(true)
+          try {
+            await exportInvoices(filtered, allBranches)
+          } catch {
+            toast.error("Không thể xuất danh sách hóa đơn.")
+          } finally {
+            setExporting(false)
+          }
+        }}
+      />
     </>
   )
 
@@ -472,24 +483,5 @@ function exportInvoices(invoices: InvoiceListItem[], includeBranch: boolean) {
     INVOICE_STATUS_LABEL[paymentStatus(invoice.status)],
     invoice.status === "ISSUED" ? "Đã phát hành" : "",
   ])
-  const csv = [header, ...rows]
-    .map((row) =>
-      row
-        .map((cell) => {
-          const safe =
-            typeof cell === "string" && /^[\s\uFEFF]*[=+\-@\t\r\n]/.test(cell)
-              ? `'${cell}`
-              : String(cell)
-          return `"${safe.replaceAll('"', '""')}"`
-        })
-        .join(","),
-    )
-    .join("\r\n")
-
-  const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }))
-  const link = document.createElement("a")
-  link.href = url
-  link.download = `hoa-don-${vietnamTodayKey()}.csv`
-  link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return downloadExcel(`hoa-don-${vietnamTodayKey()}`, "Hóa đơn", header, rows)
 }

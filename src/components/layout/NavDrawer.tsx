@@ -1,9 +1,9 @@
+import { useAppSelector } from "@/app/store"
 import { NavLink } from "react-router-dom"
 import { X, LogOut } from "lucide-react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useLogout } from "@/features/auth/hooks/useLogout"
-import { useAuthStore } from "@/stores/auth.store"
 import { useCashierWaiter } from "@/hooks/use-cashier-waiter"
 import { APP_ROLE_LABEL } from "@/config/roles"
 import { flattenNavItems } from "@/config/nav-utils"
@@ -27,8 +27,8 @@ export interface NavDrawerProps {
  * BottomNav. Trước đây component giữ `DEFAULT_NAV_DRAWER_ITEMS` hard-code 9 mục.
  */
 export function NavDrawer({ open, onOpenChange }: NavDrawerProps) {
-  const account = useAuthStore((s) => s.account)
-  const role = useAuthStore((s) => s.role)
+  const account = useAppSelector(({ auth: s }) => s.account)
+  const role = useAppSelector(({ auth: s }) => s.role)
   const { logout, isLoggingOut } = useLogout()
   const { activeChoice } = useBranchSwitcher()
   const restaurantName = useRestaurantName()

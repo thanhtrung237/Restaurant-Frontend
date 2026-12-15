@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { getStaffPaymentPaths } from "@/app/router/paths/staff-payment.paths"
 import { takeawayListPath } from "@/app/router/paths/takeaway.paths"
 import * as React from "react"
@@ -27,7 +28,6 @@ import {
   useCreateInvoice,
   useCreatePayment,
 } from "@/features/cashier/api"
-import { useAuthStore } from "@/stores/auth.store"
 import { ManualDiscountModal } from "@/features/cashier/components/ManualDiscountModal"
 import { PaymentMethodButtons } from "@/features/cashier/components/PaymentMethodButtons"
 import { cn } from "@/lib/utils"
@@ -62,9 +62,9 @@ export default function CheckoutPage() {
 function Checkout({ tableSessionId }: { tableSessionId?: number }) {
   const navigate = useNavigate()
   const { toast } = useToast()
-  const currentUser = useAuthStore((s) => s.account)
-  const branchId = useAuthStore((s) => s.branchId)
-  const role = useAuthStore((s) => s.role)
+  const currentUser = useAppSelector(({ auth: s }) => s.account)
+  const branchId = useAppSelector(({ auth: s }) => s.branchId)
+  const role = useAppSelector(({ auth: s }) => s.role)
   const paymentPaths = getStaffPaymentPaths(role)
   // Màn Thanh toán mở được bởi Thu ngân / QL chi nhánh / Quản trị NH (Bảng 4.2 "Thu tiền, đóng
   // bàn") nên fallback của nút "Quay lại" phải theo vai trò — ROLE_HOME là Sơ đồ bàn của vai trò.

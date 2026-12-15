@@ -1,3 +1,4 @@
+import { useAppSelector } from "@/app/store"
 import { shareInvoiceQuote } from "@/api/invoices.api"
 import { getStaffPaymentPaths } from "@/app/router/paths/staff-payment.paths"
 import * as React from "react"
@@ -35,7 +36,6 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog"
-import { useAuthStore } from "@/stores/auth.store"
 import { CheckoutHeader } from "../checkout/CheckoutHeader"
 import { CheckoutLines } from "../checkout/CheckoutLines"
 import { qk } from "@/lib/query-keys"
@@ -66,8 +66,8 @@ function QrTransferPayment({ tableSessionId }: { tableSessionId?: number }) {
   const location = useLocation()
   const { toast } = useToast()
 
-  const currentUser = useAuthStore((s) => s.account)
-  const role = useAuthStore((s) => s.role)
+  const currentUser = useAppSelector(({ auth: s }) => s.account)
+  const role = useAppSelector(({ auth: s }) => s.role)
   const paymentPaths = getStaffPaymentPaths(role)
   const goBack = useGoBack(paymentPaths?.TABLE_MAP ?? CASHIER_PATHS.TABLE_MAP)
   // Chỉ QL chi nhánh / Quản trị NH mới vào được trang Cấu hình chi nhánh (FR-BRN-02).

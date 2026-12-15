@@ -1,6 +1,6 @@
+import { useAppSelector } from "@/app/store"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/http"
-import { useAuthStore } from "@/stores/auth.store"
 import type { AccountStatus } from "@/types/enums"
 
 export const branchStaffRoles = { WAITER: "Phục vụ", CASHIER: "Thu ngân" } as const
@@ -56,7 +56,7 @@ type AccountChange =
 const staffPath = (branchId: number) => `/branches/${branchId}/staff`
 
 function useStaffKey(branchId: number) {
-  const account = useAuthStore((state) => state.account)
+  const account = useAppSelector(({ auth: state }) => state.account)
   return ["branch-staff", account?.id, account?.restaurantId, branchId] as const
 }
 

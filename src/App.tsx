@@ -1,3 +1,4 @@
+import { store, authActions } from "@/app/store"
 import { Suspense, useEffect, useState, type ReactNode } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { RouterProvider } from "react-router-dom"
@@ -8,13 +9,13 @@ import { Toaster as SonnerToaster } from "sonner"
 import { setUnauthorizedHandler } from "@/lib/auth-token"
 import { isCustomerPage } from "@/lib/guest-credential"
 import { isApiStatus, restoreAccessToken } from "@/lib/http"
-import { AUTH_SELECTION_KEY, useAuthStore } from "@/stores/auth.store"
+import { AUTH_SELECTION_KEY } from "@/stores/auth.store"
 
 function AuthSessionBridge({ children }: { children: ReactNode }) {
-  const clearSession = useAuthStore((s) => s.clearSession)
+  const clearSession = authActions.clearSession
   const queryClient = useQueryClient()
   const [state, setState] = useState(() =>
-    !isCustomerPage() && useAuthStore.getState().account?.id ? "restoring" : "ready",
+    !isCustomerPage() && store.getState().auth.account?.id ? "restoring" : "ready",
   )
 
   useEffect(() => {
@@ -24,7 +25,7 @@ function AuthSessionBridge({ children }: { children: ReactNode }) {
     })
 
     function syncSession(event: StorageEvent) {
-      const currentAccount = useAuthStore.getState().account
+      const currentAccount = store.getState().auth.account
       if (event.key !== AUTH_SELECTION_KEY || !currentAccount || isCustomerPage()) return
 
       const saved = JSON.parse(event.newValue ?? "null")
@@ -39,14 +40,14 @@ function AuthSessionBridge({ children }: { children: ReactNode }) {
   }, [clearSession, queryClient])
 
   useEffect(() => {
-    const { account, confirmSession } = useAuthStore.getState()
+    const { account } = store.getState().auth
     if (state !== "restoring" || !account) return
 
     let active = true
     void restoreAccessToken(account.id)
       .then(() => {
         if (!active) return
-        confirmSession()
+        authActions.confirmSession()
         setState("ready")
       })
       .catch((error) => {

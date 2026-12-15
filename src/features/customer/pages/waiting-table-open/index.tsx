@@ -1,13 +1,11 @@
+import { useAppSelector, customerSessionActions } from "@/app/store"
+import { syncCustomerSessionWithBackend } from "@/features/customer/lib/sync-session"
 import * as React from "react"
 import { useNavigate, useParams, useLocation, generatePath } from "react-router-dom"
 import { Clock, List, Store, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CUSTOMER_PATHS } from "@/app/router/paths"
 import { useGoBack } from "@/hooks/use-go-back"
-import {
-  useCustomerSessionStore,
-  syncCustomerSessionWithBackend,
-} from "@/features/customer/store/session.store"
 import { useTableSession } from "@/features/customer/api"
 import { getGuestVenueName, useGuestTable } from "@/features/customer/api/guest-access.api"
 
@@ -34,8 +32,10 @@ export default function WaitingTableOpenPage() {
   // đúng việc màn này khuyên khách làm ("quét lại mã QR").
   const goBack = useGoBack(generatePath(CUSTOMER_PATHS.TABLE_OPEN_QR, { qrCode: qrCode ?? "" }))
   const location = useLocation()
-  const setSession = useCustomerSessionStore((s) => s.setSession)
-  const storeSession = useCustomerSessionStore((s) => (s.qrCode === qrCode ? s.tableSession : null))
+  const setSession = customerSessionActions.setSession
+  const storeSession = useAppSelector(({ customerSession: s }) =>
+    s.qrCode === qrCode ? s.tableSession : null,
+  )
 
   const state = (location.state ?? {}) as LocationState
   const [activeSessionId, setActiveSessionId] = React.useState<number | undefined>(

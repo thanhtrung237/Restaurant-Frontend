@@ -1,8 +1,8 @@
+import { useAppSelector, authActions } from "@/app/store"
 import * as React from "react"
 import { useNavigate } from "react-router-dom"
 import { useAssignmentsByAccount } from "@/api/assignments.api"
 import { useBranchesByRestaurant } from "@/api/branches.api"
-import { useAuthStore } from "@/stores/auth.store"
 import { APP_ROLE, mapRoleCodeToAppRole, type AppRole } from "@/config/roles"
 import { ROLE_HOME } from "@/app/router/RoleHomeRedirect"
 import { RESTAURANT_ADMIN_PATHS } from "@/app/router/paths"
@@ -53,11 +53,11 @@ function toShortName(name: string): string {
  */
 export function useBranchSwitcher() {
   const navigate = useNavigate()
-  const account = useAuthStore((s) => s.account)
-  const role = useAuthStore((s) => s.role)
-  const branchId = useAuthStore((s) => s.branchId)
-  const assignmentId = useAuthStore((s) => s.assignmentId)
-  const setSession = useAuthStore((s) => s.setSession)
+  const account = useAppSelector(({ auth: s }) => s.account)
+  const role = useAppSelector(({ auth: s }) => s.role)
+  const branchId = useAppSelector(({ auth: s }) => s.branchId)
+  const assignmentId = useAppSelector(({ auth: s }) => s.assignmentId)
+  const setSession = authActions.setSession
 
   const { data: assignments } = useAssignmentsByAccount(account?.id)
   const adminAssignment = assignments?.find(
@@ -178,8 +178,8 @@ export function useBranchSwitcher() {
  * để hiện empty state "Chọn một chi nhánh để tiếp tục" thay vì lỗi/trang trắng.
  */
 export function useRequiresBranch(permission?: PermissionKey): boolean {
-  const role = useAuthStore((s) => s.role)
-  const branchId = useAuthStore((s) => s.branchId)
+  const role = useAppSelector(({ auth: s }) => s.role)
+  const branchId = useAppSelector(({ auth: s }) => s.branchId)
   if (branchId !== null) return false
   if (permission && !hasPermission(role, permission)) return false
   return true

@@ -1,6 +1,6 @@
+import { useAppSelector } from "@/app/store"
 import { NavLink, useLocation } from "react-router-dom"
 import { LogOut } from "lucide-react"
-import { useAuthStore } from "@/stores/auth.store"
 import { APP_ROLE_LABEL } from "@/config/roles"
 import { getNavGroupsForRole } from "@/config/nav-items"
 import { useCashierWaiter } from "@/hooks/use-cashier-waiter"
@@ -20,8 +20,8 @@ import { cn } from "@/lib/utils"
  * - Chân trang: Avatar + Tên / Vai trò nhân viên + Nút đăng xuất
  */
 export function Sidebar({ className, toggle }: { className?: string; toggle?: React.ReactNode }) {
-  const account = useAuthStore((s) => s.account)
-  const role = useAuthStore((s) => s.role)
+  const account = useAppSelector(({ auth: s }) => s.account)
+  const role = useAppSelector(({ auth: s }) => s.role)
   const { logout, isLoggingOut } = useLogout()
 
   // Mặc định vai trò là Quản trị nhà hàng (RESTAURANT_ADMIN) để xem được toàn bộ màn hình

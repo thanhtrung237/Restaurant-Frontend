@@ -1,11 +1,11 @@
+import { useAppSelector } from "@/app/store"
 import { useAssignmentsByAccount } from "@/api/assignments.api"
 import { APP_ROLE, mapRoleCodeToAppRole } from "@/config/roles"
-import { useAuthStore } from "@/stores/auth.store"
 
 export function useCashierWaiter() {
-  const role = useAuthStore((state) => state.role)
-  const accountId = useAuthStore((state) => state.account?.id)
-  const branchId = useAuthStore((state) => state.branchId)
+  const role = useAppSelector(({ auth: state }) => state.role)
+  const accountId = useAppSelector(({ auth: state }) => state.account?.id)
+  const branchId = useAppSelector(({ auth: state }) => state.branchId)
   const enabled = role === APP_ROLE.CASHIER && branchId != null
   const assignments = useAssignmentsByAccount(enabled ? accountId : undefined)
   return {
