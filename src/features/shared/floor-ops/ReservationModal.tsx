@@ -8,10 +8,14 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { FormField } from "@/components/common/FormField"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
+import { vietnamTimestamp } from "@/lib/calendar-range"
 import { getErrorMessage } from "@/lib/http"
 import { useReserveTableSession } from "@/features/shared/floor-ops/api"
+import { BranchTimeField } from "@/features/shared/branch-detail/components/BranchTimeField"
 import type { DiningTable } from "@/types/models"
 
 interface ReservationModalProps {
@@ -28,13 +32,9 @@ interface ReservationModalProps {
   holdMinutes?: number
 }
 
-/** `datetime-local` cần chuỗi "YYYY-MM-DDTHH:mm" theo giờ ĐỊA PHƯƠNG, không phải ISO/UTC. */
 function toLocalInputValue(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0")
-  return (
-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
-    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
-  )
+  const { day, time } = vietnamTimestamp(date)
+  return `${day}T${time}`
 }
 
 /**
@@ -44,9 +44,7 @@ function toLocalInputValue(date: Date): string {
  * nên cho đặt quá ngày.
  */
 function getTodayEndOfDay(): string {
-  const end = new Date()
-  end.setHours(23, 59, 0, 0)
-  return toLocalInputValue(end)
+  return `${vietnamTimestamp(new Date()).day}T23:59`
 }
 
 /**
@@ -54,6 +52,9 @@ function getTodayEndOfDay(): string {
  * Bàn bị khoá ngay từ lúc đặt nên nhân viên cần biết điều này.
  */
 const FAR_AHEAD_THRESHOLD_MINUTES = 120
+const reservationPhonePattern = /^(?:0[0-9]{9,10}|\+[1-9][0-9]{7,14})$/
+const reservationPhoneError =
+  "Nhập số điện thoại bắt đầu bằng 0 (10–11 chữ số) hoặc có mã quốc tế (dấu +)."
 
 /**
  * Modal "Đặt bàn trước" (FR-TBL-03).
@@ -96,7 +97,6 @@ function ReservationForm({
   const { toast } = useToast()
   const reserveMutation = useReserveTableSession()
 
-  const [minTime] = React.useState(() => toLocalInputValue(new Date()))
   const [maxTime] = React.useState(() => getTodayEndOfDay())
 
   const [tableId, setTableId] = React.useState<number | undefined>(
@@ -105,34 +105,43 @@ function ReservationForm({
   const [customerName, setCustomerName] = React.useState("")
   const [customerPhone, setCustomerPhone] = React.useState("")
   const [reservationTime, setReservationTime] = React.useState(() => {
-    // Mặc định hẹn sau 1 tiếng, nhân viên sửa lại được.
-    const inOneHour = new Date(Date.now() + 60 * 60 * 1000)
-    inOneHour.setSeconds(0, 0)
-    // Không vượt quá 23:59 hôm nay
-    const endOfDay = new Date()
-    endOfDay.setHours(23, 59, 0, 0)
-    return toLocalInputValue(inOneHour > endOfDay ? endOfDay : inOneHour)
+    const inOneHour = toLocalInputValue(new Date(Date.now() + 60 * 60 * 1000))
+    return inOneHour > maxTime ? maxTime : inOneHour
   })
-  const [guestCount, setGuestCount] = React.useState(2)
+  const [guestCount, setGuestCount] = React.useState(() =>
+    availableTables.find((table) => table.id === tableId)?.capacity === 1 ? 1 : 2,
+  )
   const [note, setNote] = React.useState("")
   const [error, setError] = React.useState<string | null>(null)
 
   const selectedTable = availableTables.find((t) => t.id === tableId)
+  const [reservationDay, reservationHour = ""] = reservationTime.split("T")
+  const today = vietnamTimestamp(new Date()).day
+  const quarterHour = 15 * 60_000
+  const currentQuarter = Math.floor(Date.now() / quarterHour) * quarterHour
+  const quickTimes = Array.from({ length: 9 }, (_, index) =>
+    toLocalInputValue(new Date(currentQuarter + (index + 1) * quarterHour)),
+  )
+    .filter((time) => time.startsWith(`${today}T`))
+    .map((time) => time.slice(11))
+  const capacity = selectedTable?.capacity
+  const atCapacity = capacity != null && capacity > 0 && guestCount >= capacity
 
   // Tính số phút từ bây giờ đến giờ hẹn để hiện cảnh báo
   const minutesUntilReservation = React.useMemo(() => {
     if (!reservationTime) return 0
-    return Math.round((new Date(reservationTime).getTime() - Date.now()) / 60_000)
+    return Math.round((Date.parse(`${reservationTime}+07:00`) - Date.now()) / 60_000)
   }, [reservationTime])
 
   const showFarAheadWarning = minutesUntilReservation > FAR_AHEAD_THRESHOLD_MINUTES
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (reserveMutation.isPending) return
     setError(null)
 
-    if (!tableId) {
-      setError("Vui lòng chọn bàn cần đặt.")
+    if (!selectedTable) {
+      setError("Vui lòng chọn một bàn trống để đặt.")
       return
     }
     if (!customerName.trim()) {
@@ -143,18 +152,33 @@ function ReservationForm({
       setError("Vui lòng nhập số điện thoại khách.")
       return
     }
-    if (!reservationTime) {
-      setError("Vui lòng chọn giờ hẹn.")
+    if (!reservationPhonePattern.test(customerPhone.trim())) {
+      setError(reservationPhoneError)
       return
     }
-    if (new Date(reservationTime).getTime() < Date.now()) {
+    if (
+      !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(reservationHour) ||
+      !Number.isFinite(Date.parse(`${reservationTime}+07:00`))
+    ) {
+      setError("Vui lòng chọn giờ hẹn hợp lệ.")
+      return
+    }
+    if (reservationTime.slice(0, 10) !== vietnamTimestamp(new Date()).day) {
+      setError("Chỉ có thể đặt bàn trong ngày hôm nay.")
+      return
+    }
+    if (Date.parse(`${reservationTime}+07:00`) <= Date.now()) {
       setError("Giờ hẹn phải ở tương lai.")
+      return
+    }
+    if (capacity != null && capacity > 0 && guestCount > capacity) {
+      setError(`Số khách vượt quá sức chứa của bàn (${capacity} chỗ).`)
       return
     }
 
     try {
       await reserveMutation.mutateAsync({
-        tableId,
+        tableId: selectedTable.id,
         reservationName: customerName.trim(),
         reservationPhone: customerPhone.trim(),
         reservationTime,
@@ -163,7 +187,7 @@ function ReservationForm({
       })
       toast({
         title: "Đã đặt bàn",
-        description: `${selectedTable?.name ?? "Bàn"} · ${customerName.trim()} · ${new Date(reservationTime).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`,
+        description: `${selectedTable.name} · ${customerName.trim()} · ${reservationTime.slice(11, 16)}`,
         variant: "success",
       })
       onClose()
@@ -173,7 +197,7 @@ function ReservationForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form noValidate onSubmit={handleSubmit} className="space-y-6">
       <DialogHeader className="gap-1 text-left">
         <DialogTitle className="flex items-center gap-2 text-xl font-bold text-text-primary">
           <CalendarCheck className="size-5 text-brand-primary" />
@@ -202,7 +226,10 @@ function ReservationForm({
             <select
               id="reservation-table"
               value={tableId ?? ""}
-              onChange={(e) => setTableId(Number(e.target.value))}
+              onChange={(e) => {
+                setTableId(Number(e.target.value))
+                setError(null)
+              }}
               className="h-11 w-full rounded-lg border border-border-strong/80 bg-surface-card px-3 text-sm text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
             >
               {availableTables.map((table) => (
@@ -227,7 +254,11 @@ function ReservationForm({
             <Input
               id="reservation-name"
               value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
+              onChange={(e) => {
+                setCustomerName(e.target.value)
+                setError(null)
+              }}
+              maxLength={200}
               placeholder="VD: Anh Minh"
               className="h-11 rounded-lg border-border-strong/80 text-sm"
             />
@@ -244,30 +275,47 @@ function ReservationForm({
               type="tel"
               inputMode="tel"
               value={customerPhone}
-              onChange={(e) => setCustomerPhone(e.target.value)}
+              onChange={(e) => {
+                setCustomerPhone(e.target.value)
+                setError(null)
+              }}
+              maxLength={20}
               placeholder="09xxxxxxxx"
               className="h-11 rounded-lg border-border-strong/80 text-sm"
             />
           </div>
         </div>
 
-        {/* Giờ hẹn — giới hạn trong ngày hôm nay */}
+        {/* Ngày và giờ hẹn */}
         <div className="space-y-2">
-          <label
-            htmlFor="reservation-time"
-            className="block text-sm font-semibold text-text-primary"
-          >
-            Giờ hẹn <span className="text-status-danger">*</span>
-          </label>
-          <Input
-            id="reservation-time"
-            type="datetime-local"
-            value={reservationTime}
-            min={minTime}
-            max={maxTime}
-            onChange={(e) => setReservationTime(e.target.value)}
-            className="h-11 rounded-lg border-border-strong/80 text-sm"
-          />
+          <div className="grid grid-cols-2 gap-3">
+            <FormField label="Ngày hẹn" htmlFor="reservation-day" required>
+              <DatePicker
+                id="reservation-day"
+                label="Ngày hẹn"
+                value={reservationDay}
+                minDate={today}
+                maxDate={today}
+                disabled={reserveMutation.isPending}
+                onChange={(day) => {
+                  setReservationTime(`${day}T${reservationHour}`)
+                  setError(null)
+                }}
+                required
+              />
+            </FormField>
+            <BranchTimeField
+              id="reservation-time"
+              label="Giờ hẹn"
+              value={reservationHour}
+              quickTimes={quickTimes}
+              disabled={reserveMutation.isPending}
+              onChange={(time) => {
+                setReservationTime(`${reservationDay}T${time}`)
+                setError(null)
+              }}
+            />
+          </div>
           {/* Cảnh báo khi giờ hẹn quá xa — bàn bị khoá ngay từ lúc đặt */}
           {showFarAheadWarning ? (
             <div className="flex items-start gap-2 rounded-lg border border-status-warning/30 bg-status-warning-subtle px-3 py-2.5">
@@ -289,7 +337,10 @@ function ReservationForm({
           <div className="inline-flex items-center gap-3">
             <button
               type="button"
-              onClick={() => setGuestCount((n) => Math.max(1, n - 1))}
+              onClick={() => {
+                setGuestCount((n) => Math.max(1, n - 1))
+                setError(null)
+              }}
               disabled={guestCount <= 1}
               aria-label="Giảm số khách"
               className="flex size-7 items-center justify-center rounded-md border border-border-strong bg-surface-card text-text-secondary transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-40"
@@ -301,9 +352,13 @@ function ReservationForm({
             </span>
             <button
               type="button"
-              onClick={() => setGuestCount((n) => n + 1)}
+              onClick={() => {
+                setGuestCount((n) => n + 1)
+                setError(null)
+              }}
+              disabled={atCapacity}
               aria-label="Tăng số khách"
-              className="flex size-7 items-center justify-center rounded-md border border-brand-primary/40 bg-brand-primary-subtle font-bold text-brand-primary transition-colors hover:border-brand-primary hover:bg-brand-primary-subtle/80"
+              className="flex size-7 items-center justify-center rounded-md border border-brand-primary/40 bg-brand-primary-subtle font-bold text-brand-primary transition-colors hover:border-brand-primary hover:bg-brand-primary-subtle/80 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Plus className="size-3.5" strokeWidth={3} />
             </button>
@@ -322,13 +377,17 @@ function ReservationForm({
             id="reservation-note"
             value={note}
             onChange={(e) => setNote(e.target.value)}
+            maxLength={500}
             placeholder="VD: Sinh nhật, cần ghế trẻ em"
             className="h-11 rounded-lg border-border-strong/80 text-sm"
           />
         </div>
 
         {error ? (
-          <p className="rounded-lg border border-status-danger/20 bg-status-danger-subtle px-3 py-2.5 text-sm font-medium text-status-danger">
+          <p
+            role="alert"
+            className="rounded-lg border border-status-danger/20 bg-status-danger-subtle px-3 py-2.5 text-sm font-medium text-status-danger"
+          >
             {error}
           </p>
         ) : null}

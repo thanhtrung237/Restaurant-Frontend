@@ -68,7 +68,11 @@ export function BranchTimeField({
               <ChevronDown aria-hidden="true" className="size-3" />
             </button>
           </PopoverTrigger>
-          <PopoverContent align="end" aria-label={quickLabel} className="w-56 rounded-xl p-3">
+          <PopoverContent
+            align="end"
+            aria-label={quickLabel}
+            className="pointer-events-auto z-[60] w-56 rounded-xl p-3"
+          >
             <p className="mb-2 text-xs font-semibold text-text-secondary">Chọn giờ nhanh</p>
             <div className="grid grid-cols-3 gap-1.5">
               {quickTimes.map((time) => (

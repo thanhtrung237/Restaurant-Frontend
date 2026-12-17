@@ -521,6 +521,7 @@ test("keeps table map actions in one row after resizing and toggling the sidebar
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 800 })
+  await page.clock.setFixedTime(new Date("2026-12-17T12:00:00+07:00"))
   await mockMap(page)
   await page.route("**/api/v1/operational-permissions/branches/2/me", (route) =>
     route.fulfill({ json: { data: ["RESERVE_TABLE"] } }),
@@ -566,7 +567,26 @@ test("keeps table map actions in one row after resizing and toggling the sidebar
   await expect(expand).toBeFocused()
   await expect(page.getByRole("link", { name: "Sơ đồ bàn", exact: true })).toBeVisible()
   await book.click()
-  await expect(page.getByRole("dialog", { name: /Đặt bàn/ })).toBeVisible()
+  const reservation = page.getByRole("dialog", { name: /Đặt bàn/ })
+  await expect(reservation).toBeVisible()
+  await reservation.getByLabel(/Tên khách/).fill("Khách kiểm thử")
+  const phone = reservation.getByLabel(/Số điện thoại/)
+  const submit = reservation.getByRole("button", { name: "Xác nhận đặt bàn" })
+  await phone.fill("abc")
+  await submit.click()
+  await expect(reservation.getByRole("alert")).toContainText("Nhập số điện thoại")
+  await phone.fill("0901234567")
+  await reservation.getByRole("button", { name: /^Ngày hẹn ·/ }).click()
+  const calendar = page.getByRole("dialog", { name: "Ngày hẹn" })
+  await expect(calendar.getByRole("button", { name: "18/12/2026" })).toBeDisabled()
+  await calendar.getByRole("button", { name: /^17\/12\/2026/ }).click()
+  const time = reservation.getByLabel("Giờ hẹn", { exact: true })
+  await time.fill("12:00")
+  await submit.click()
+  await expect(reservation.getByRole("alert")).toHaveText("Giờ hẹn phải ở tương lai.")
+  await reservation.getByRole("button", { name: "Chọn nhanh giờ hẹn" }).click()
+  await page.getByRole("button", { name: "12:15", exact: true }).click()
+  await expect(time).toHaveValue("12:15")
 })
 
 test("keeps order notifications on the kitchen queue, selects the exact round and persists read state", async ({

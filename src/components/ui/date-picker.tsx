@@ -24,9 +24,19 @@ interface DatePickerProps extends Pick<
   value: string
   onChange: (value: string) => void
   required?: boolean
+  minDate?: string
+  maxDate?: string
 }
 
-export function DatePicker({ label, value, onChange, required, ...triggerProps }: DatePickerProps) {
+export function DatePicker({
+  label,
+  value,
+  onChange,
+  required,
+  minDate,
+  maxDate,
+  ...triggerProps
+}: DatePickerProps) {
   const [open, setOpen] = useState(false)
   const today = calendarDate(vietnamTodayKey())
   const date = value ? calendarDate(value) : undefined
@@ -75,8 +85,12 @@ export function DatePicker({ label, value, onChange, required, ...triggerProps }
           selected={selected}
           month={month}
           onMonthChange={setMonth}
-          startMonth={calendarDate(`${firstYear}-01-01`)}
-          endMonth={calendarDate(`${lastYear}-12-01`)}
+          startMonth={calendarDate(minDate ?? `${firstYear}-01-01`)}
+          endMonth={calendarDate(maxDate ?? `${lastYear}-12-01`)}
+          disabled={[
+            ...(minDate ? [{ before: calendarDate(minDate) }] : []),
+            ...(maxDate ? [{ after: calendarDate(maxDate) }] : []),
+          ]}
           onSelect={(date) => {
             onChange(calendarDateKey(date))
             setOpen(false)
