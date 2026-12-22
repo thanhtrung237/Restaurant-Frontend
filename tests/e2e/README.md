@@ -32,18 +32,18 @@ Sử dụng tài khoản quản lý chi nhánh, bàn trống, chi nhánh kiểm 
 
 1 kịch bản xuyên suốt, gồm 6 bước nghiệp vụ, đã vượt qua. Thời gian thực thi kịch bản là 42,7 giây. Toàn bộ lần chạy mất 45,9 giây.
 
-| Chỉ số | Kết quả |
-| --- | ---: |
-| Đăng nhập và kiểm tra dữ liệu ban đầu | 15,080 giây |
-| Quét QR và xác nhận mở bàn | 15,787 giây |
-| Gọi món và kiểm tra bếp | 5,269 giây |
-| Gửi món đến khi bếp nhận và hiển thị | 533 ms |
-| Xác nhận món đến khi khách thấy trạng thái mới | 534 ms |
-| Số phần gọi / phục vụ | 2 / 2 |
-| Tiền món | 100.000đ |
-| Tổng hóa đơn / đã thu | 113.000đ / 113.000đ |
-| Còn phải thu | 0đ |
-| Số bản ghi thanh toán | 1 |
+| Chỉ số                                         |             Kết quả |
+| ---------------------------------------------- | ------------------: |
+| Đăng nhập và kiểm tra dữ liệu ban đầu          |         15,080 giây |
+| Quét QR và xác nhận mở bàn                     |         15,787 giây |
+| Gọi món và kiểm tra bếp                        |          5,269 giây |
+| Gửi món đến khi bếp nhận và hiển thị           |              533 ms |
+| Xác nhận món đến khi khách thấy trạng thái mới |              534 ms |
+| Số phần gọi / phục vụ                          |               2 / 2 |
+| Tiền món                                       |            100.000đ |
+| Tổng hóa đơn / đã thu                          | 113.000đ / 113.000đ |
+| Còn phải thu                                   |                  0đ |
+| Số bản ghi thanh toán                          |                   1 |
 
 Các số đo realtime tính từ thao tác người dùng tới khi màn hình đích hiển thị, đồng thời test xác nhận có nhận sự kiện STOMP đúng đơn hoặc dòng món. Đây là kết quả một lần chạy local, chưa dùng để kết luận p95/p99 hoặc tải cao điểm.
 
