@@ -43,6 +43,7 @@ export interface OrderDetail extends BaseResponse {
   note?: string
   status: OrderDetailStatus
   newlyConfirmed?: boolean | null
+  managedPrint?: boolean | null
   price?: number
   // --- options đã chọn (size, topping, etc.) ---
   options?: OrderDetailOption[]

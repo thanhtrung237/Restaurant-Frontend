@@ -148,7 +148,9 @@ export function BatchReviewDialog({
                 {byDish ? "Xác nhận theo món" : "Xác nhận món theo bàn"} — {tableName}
               </DialogTitle>
               <DialogDescription className="text-text-secondary">
-                Chọn nhóm món hoặc mở chi tiết để chọn từng lượt.
+                {byDish
+                  ? "Chọn các phần cần chế biến. Phiếu tổng hợp ghi số lượng và từng bàn nhận món."
+                  : "Chọn nhóm món hoặc mở chi tiết để chọn từng lượt."}
               </DialogDescription>
             </DialogHeader>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">

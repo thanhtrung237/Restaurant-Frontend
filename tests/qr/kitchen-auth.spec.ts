@@ -678,6 +678,7 @@ test("dish view totals across tables and refreshes from staff WebSocket events",
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers })
     const ids: number[] = route.request().postDataJSON().orderDetailIds
     expect([...ids].sort()).toEqual([31, 41, 42])
+    expect(route.request().postDataJSON().groupByDish).toBe(true)
     ids.forEach((id) => confirmed.add(id))
     return route.fulfill({
       headers,
@@ -707,6 +708,16 @@ test("dish view totals across tables and refreshes from staff WebSocket events",
   await expect(dialog.getByRole("status")).toHaveText("Đã chọn 12/12 phần")
   await dialog.getByRole("button", { name: /Xác nhận & In/ }).click()
   await expect(dialog).toBeHidden()
+  const printed = page.locator("html")
+  await expect(printed).toHaveAttribute("data-kitchen-printed-total", "12 phần")
+  const rows = JSON.parse((await printed.getAttribute("data-kitchen-printed-rows"))!)
+  expect(rows).toHaveLength(2)
+  expect(rows).toEqual(
+    expect.arrayContaining([
+      [`${DISH} Bàn 12 · ×8`, "×8"],
+      [`${DISH} * Ghi chú: Không hành Bàn 13 · ×4`, "×4"],
+    ]),
+  )
   await expect(dish.getByRole("button", { name: "Đã phục vụ", exact: true })).toHaveCount(2)
   await expect(dish.getByRole("button", { name: /Xác nhận \d+ phần/ })).toHaveCount(0)
   await disconnect!()
@@ -716,4 +727,55 @@ test("dish view totals across tables and refreshes from staff WebSocket events",
   await expect(
     page.getByRole("region", { name: "Đang chế biến", exact: true }).getByRole("article"),
   ).toHaveCount(2)
+})
+
+test("table view offers duplicate confirmation and avoids browser printing for routed dishes", async ({
+  page,
+}) => {
+  await signIn(page)
+  await mockKitchenPrinting(page)
+  const matched = { ...detail, id: 41, orderId: 21, quantity: 3 }
+  const different = { ...detail, id: 42, orderId: 22, quantity: 1, note: "Không hành" }
+  const confirmed = new Set<number>()
+  await kitchenApi(
+    page,
+    "normal",
+    (id) =>
+      (id === 12 ? [detail] : [matched, different]).map((item) => ({
+        ...item,
+        status: confirmed.has(item.id) ? "PREPARING" : "PENDING",
+      })),
+    [session, { ...session, id: 13, tableId: 13, tableName: "Bàn 13" }],
+  )
+  await page.route("**/api/v1/order-details/batch-confirm", async (route) => {
+    const headers = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "*",
+      "Access-Control-Allow-Methods": "POST,OPTIONS",
+    }
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers })
+    const body = route.request().postDataJSON()
+    expect(body.groupByDish).toBe(true)
+    expect([...body.orderDetailIds].sort()).toEqual([31, 41])
+    body.orderDetailIds.forEach((id: number) => confirmed.add(id))
+    return route.fulfill({
+      headers,
+      json: {
+        data: body.orderDetailIds.map((id: number) => ({
+          id,
+          status: "PREPARING",
+          newlyConfirmed: true,
+          managedPrint: true,
+        })),
+      },
+    })
+  })
+  await page.goto(kitchenPath)
+  await page.getByRole("button", { name: "Xác nhận món trùng", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Xác nhận theo món — Món trùng giữa các bàn" })
+  await expect(dialog.getByRole("status")).toHaveText("Đã chọn 9/9 phần")
+  await dialog.getByRole("button", { name: /Xác nhận & In/ }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole("button", { name: "Xác nhận món trùng", exact: true })).toHaveCount(0)
+  await expect(page.locator("html")).not.toHaveAttribute("data-kitchen-printed", "true")
 })

@@ -56,9 +56,10 @@ function printKitchenSlip(params: {
   branchName?: string
   tableName: string
   items: KDSTicketItem[]
+  combined?: boolean
   onPrintComplete?: () => void
 }) {
-  const { branchName, tableName, items, onPrintComplete } = params
+  const { branchName, tableName, items, combined, onPrintComplete } = params
   if (!items.length) return
 
   const now = new Date()
@@ -89,7 +90,14 @@ function printKitchenSlip(params: {
 
   const escapeText = (text: string) =>
     text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-  const itemsHtml = groupIdenticalDishes(items)
+  const itemsHtml = groupIdenticalDishes(
+    combined
+      ? [...items].sort(
+          (a, b) =>
+            (a.roundTime ?? Infinity) - (b.roundTime ?? Infinity) || b.minutesAgo - a.minutesAgo,
+        )
+      : items,
+  )
     .map((group) => {
       const [item] = group
       const optionsHtml =
@@ -106,6 +114,15 @@ function printKitchenSlip(params: {
         : ""
       const weightHtml = item.weightKg != null ? ` (${item.weightKg} kg)` : ""
 
+      const allocationHtml = combined
+        ? groupTicketsByTable(group)
+            .map(
+              (tableItems) =>
+                `<div style="font-size: 11px; font-weight: normal; padding-left: 8px;">${escapeText(formatTableName(tableItems[0].tableName))} · <strong>×${countPortions(tableItems)}</strong></div>`,
+            )
+            .join("")
+        : ""
+
       return `
         <tr style="border-bottom: 1px dashed #ccc;">
           <td style="padding: 6px 0; font-size: 14px; font-weight: bold; vertical-align: top;">
@@ -113,6 +130,7 @@ function printKitchenSlip(params: {
             ${optionsHtml}
             ${takeAwayHtml}
             ${noteHtml}
+            ${allocationHtml}
           </td>
           <td class="quantity" style="padding-block: 6px; font-size: 15px; font-weight: bold; vertical-align: top;">
             ×${countPortions(group)}
@@ -133,8 +151,8 @@ function printKitchenSlip(params: {
       <body>
         <div class="header">
           ${branchName ? `<div style="font-size: 12px; font-weight: 600; text-transform: uppercase;">${escapeText(branchName)}</div>` : ""}
-          <div class="title">*** PHIẾU BẾP ***</div>
-          <div class="table-name">${items[0].takeaway ? "" : "BÀN: "}${escapeText(tableName)}</div>
+          <div class="title">*** ${combined ? "PHIẾU BẾP TỔNG HỢP" : "PHIẾU BẾP"} ***</div>
+          <div class="table-name">${combined || items[0].takeaway ? "" : "BÀN: "}${escapeText(tableName)}</div>
           <div class="meta">Giờ in: ${timeStr}</div>
         </div>
         <table>
@@ -691,6 +709,7 @@ function KitchenDisplayWorkspace() {
     try {
       const result = await batchConfirmMutation.mutateAsync({
         orderDetailIds: selectedItems.map((item) => item.orderDetailId),
+        ...(batchModalState.byDish ? { groupByDish: true } : {}),
       })
       const confirmedIds = new Set(
         result
@@ -701,10 +720,18 @@ function KitchenDisplayWorkspace() {
       updateCachedDetails(new Map(result.map((item) => [item.id, item])))
 
       const printable = selectedItems.filter((item) => confirmedIds.has(item.id))
-      for (const items of groupTicketsByTable(printable)) {
+      const managedIds = new Set(result.filter((item) => item.managedPrint).map((item) => item.id))
+      const browserItems = printable.filter((item) => !managedIds.has(item.id))
+      const printGroups = batchModalState.byDish
+        ? browserItems.length
+          ? [browserItems]
+          : []
+        : groupTicketsByTable(browserItems)
+      for (const items of printGroups) {
         printKitchenSlip({
           branchName: branch?.name,
-          tableName: formatTableName(items[0].tableName),
+          tableName: batchModalState.byDish ? "Theo món" : formatTableName(items[0].tableName),
+          combined: batchModalState.byDish,
           items,
           onPrintComplete: () => restoreBatchFocus(trigger),
         })
@@ -798,6 +825,10 @@ function KitchenDisplayWorkspace() {
     normalizeSearch(formatTableName(ticket.tableName)).includes(query) ||
     normalizeSearch(ticket.dishName).includes(query)
   const [newestFirst, setNewestFirst] = React.useState(false)
+  const duplicateGroups = groupIdenticalDishes(pendingTickets.filter(matchesSearch)).filter(
+    (group) => new Set(group.map((item) => item.tableSessionId)).size > 1,
+  )
+  const duplicateItems = duplicateGroups.flat()
   const matchingGroups = {
     AWAITING_CONFIRM: groupTicketsByTable(byColumn.AWAITING_CONFIRM).filter((group) =>
       group.some(matchesSearch),
@@ -970,6 +1001,34 @@ function KitchenDisplayWorkspace() {
             </p>
           ) : null}
         </div>
+
+        {canConfirm &&
+          activeView === "TABLE" &&
+          activeFilter !== "COOKING" &&
+          !hasNotification &&
+          duplicateItems.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-blue-200 bg-blue-50 px-4 py-3 text-blue-950">
+              <p className="text-sm font-medium">
+                {duplicateGroups.length} nhóm món giống nhau giữa các bàn ·{" "}
+                {countPortions(duplicateItems)} phần
+              </p>
+              <Button
+                type="button"
+                className="min-h-11 bg-blue-700 text-white hover:bg-blue-800"
+                onClick={(event) =>
+                  openBatchReview(
+                    duplicateItems,
+                    event.currentTarget,
+                    undefined,
+                    true,
+                    "Món trùng giữa các bàn",
+                  )
+                }
+              >
+                Xác nhận món trùng
+              </Button>
+            </div>
+          )}
 
         <p className="text-xs text-text-secondary">
           Đồng hồ · <strong className="text-green-800">Dưới 10 phút</strong> ·{" "}

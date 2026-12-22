@@ -376,6 +376,7 @@ export interface OrderDetailCancelRequest {
 /** `POST /order-details/batch-confirm` — xác nhận nhiều món cùng lúc (chuyển sang PREPARING). */
 export interface OrderDetailBatchConfirmRequest {
   orderDetailIds: number[]
+  groupByDish?: boolean
 }
 
 // ---------------------------------------------------------------- Invoice / Payment / Discount
