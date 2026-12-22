@@ -2,9 +2,10 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 
 interface NotificationState {
   ringingBranch: number | null
+  connectedBranch: number | null
 }
 
-const initialState: NotificationState = { ringingBranch: null }
+const initialState: NotificationState = { ringingBranch: null, connectedBranch: null }
 
 export const notificationSlice = createSlice({
   name: "notification",
@@ -13,6 +14,11 @@ export const notificationSlice = createSlice({
     ring: (state, { payload }: PayloadAction<number>) => {
       state.ringingBranch = payload
     },
-    stop: () => initialState,
+    stop: (state) => {
+      state.ringingBranch = null
+    },
+    setConnectedBranch: (state, { payload }: PayloadAction<number | null>) => {
+      state.connectedBranch = payload
+    },
   },
 })

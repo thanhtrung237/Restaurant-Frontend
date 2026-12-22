@@ -56,8 +56,7 @@ export function deleteOrderDetail(id: number) {
 }
 
 /**
- * KDS bếp cần dữ liệu gần thời gian thực. BE chưa có WebSocket nên dùng poll;
- * truyền `refetchInterval` (vd 5000) ở màn bếp, bỏ trống ở màn chỉ xem.
+ * WebSocket làm mới cache theo query key; refetchInterval có thể dùng để dự phòng.
  */
 export function useOrderDetailsBySession(
   tableSessionId?: number,

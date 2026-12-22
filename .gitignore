@@ -18,5 +18,7 @@ PRODUCT.md
 # Playwright artifacts
 /test-results/
 /playwright-report/
+/test-results-real/
+/playwright-report-real/
 /.dotnet/
 /public/downloads/TtPosPrintAgentSetup.exe

@@ -69,11 +69,12 @@ export function groupItems(items: KDSTicketItem[]): BatchItemGroup[] {
 
 function selectionState(items: KDSTicketItem[], selectedIds: ReadonlySet<number>) {
   const count = items.filter((item) => selectedIds.has(item.orderDetailId)).length
-  return count === items.length ? true : count > 0 ? "indeterminate" : false
+  return items.length > 0 && count === items.length ? true : count > 0 ? "indeterminate" : false
 }
 
 interface BatchReviewDialogProps {
   tableName: string
+  byDish?: boolean
   items: KDSTicketItem[]
   selectedIds: ReadonlySet<number>
   now: number
@@ -86,6 +87,7 @@ interface BatchReviewDialogProps {
 
 export function BatchReviewDialog({
   tableName,
+  byDish,
   items,
   selectedIds,
   now,
@@ -143,7 +145,7 @@ export function BatchReviewDialog({
           <div className="shrink-0 border-b border-border-default px-4 pt-4 sm:px-6 sm:pt-6">
             <DialogHeader className="pr-7">
               <DialogTitle className="break-words leading-snug">
-                Xác nhận món theo bàn — {tableName}
+                {byDish ? "Xác nhận theo món" : "Xác nhận món theo bàn"} — {tableName}
               </DialogTitle>
               <DialogDescription className="text-text-secondary">
                 Chọn nhóm món hoặc mở chi tiết để chọn từng lượt.
@@ -174,6 +176,11 @@ export function BatchReviewDialog({
             aria-label="Nhóm món chờ xác nhận"
             className="min-h-0 space-y-2 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6"
           >
+            {groups.length === 0 && (
+              <li className="py-2 text-sm text-text-secondary">
+                Các món trong danh sách đã được cập nhật ở nơi khác.
+              </li>
+            )}
             {groups.map((group) => (
               <BatchReviewGroup
                 key={group.key}

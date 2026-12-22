@@ -72,6 +72,10 @@ export const customerPaymentActions = {
 
 let notificationTimeout: ReturnType<typeof setTimeout> | undefined
 export const notificationActions = {
+  setConnectedBranch: bindActionCreators(
+    notificationSlice.actions.setConnectedBranch,
+    store.dispatch,
+  ),
   ring(branchId: number) {
     clearTimeout(notificationTimeout)
     store.dispatch(notificationSlice.actions.ring(branchId))

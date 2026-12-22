@@ -42,6 +42,7 @@ export interface OrderDetail extends BaseResponse {
   isTakeAway: boolean
   note?: string
   status: OrderDetailStatus
+  newlyConfirmed?: boolean | null
   price?: number
   // --- options đã chọn (size, topping, etc.) ---
   options?: OrderDetailOption[]

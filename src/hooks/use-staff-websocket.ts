@@ -138,6 +138,9 @@ export function useStaffWebSocket() {
       onStompError: (frame) =>
         console.error("[WS] STOMP error:", frame.headers["message"], frame.body),
       onWebSocketError: (error) => console.error("[WS] Không kết nối được WebSocket:", error),
+      onWebSocketClose: () => {
+        if (active) notificationActions.setConnectedBranch(null)
+      },
       onConnect: () => {
         if (!active) return
 
@@ -282,11 +285,13 @@ export function useStaffWebSocket() {
         })
         refreshInbox()
         refreshOperations()
+        notificationActions.setConnectedBranch(branchId)
       },
     })
     client.activate()
     return () => {
       active = false
+      notificationActions.setConnectedBranch(null)
       unsubscribeInbox()
       clearTimeout(refreshTimer)
       void client.deactivate()

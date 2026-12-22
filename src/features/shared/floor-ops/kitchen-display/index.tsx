@@ -1,6 +1,7 @@
 import { useAppSelector } from "@/app/store"
 import { formatDuration, kitchenWaitTone } from "@/lib/format-duration"
 import * as React from "react"
+import { useQueries, useQueryClient } from "@tanstack/react-query"
 import { useBranchOperationalPermissions } from "@/api/operational-permissions.api"
 import { Link, useLocation, useSearchParams } from "react-router-dom"
 import { SearchInput } from "@/components/common/SearchInput"
@@ -28,7 +29,9 @@ import {
   useOpenSessionsByBranch,
 } from "@/features/shared/floor-ops/api"
 import { getOrderDetailsBySession } from "@/api/order-details.api"
-import { getErrorMessage, isApiStatus } from "@/lib/http"
+import { getErrorMessage, isApiStatus, retryUnlessStatus } from "@/lib/http"
+import { qk } from "@/lib/query-keys"
+import { KitchenDishView } from "./KitchenDishView"
 import type { OrderDetail } from "@/types/models"
 import { BatchReviewDialog } from "./BatchReviewDialog"
 import { getOrderRoundPath } from "../notification-navigation"
@@ -336,12 +339,17 @@ function KitchenTableTicket({
  * Hiển thị các món ăn đang chờ chế biến từ tất cả bàn của chi nhánh.
  *
  * API: GET /table-sessions/branch/{branchId}/open (lấy danh sách sessions)
- *      GET /order-details/session/{tableSessionId} cho mỗi session (poll 1s)
+ *      GET /order-details/session/{tableSessionId} cho mỗi session (WebSocket invalidation)
  *      PUT /order-details/{id}/status
  *      POST /order-details/{id}/confirm-weight
  *      POST /order-details/{id}/serve-portions
  */
 export default function KitchenDisplayPage() {
+  const branchId = useAppSelector(({ auth }) => auth.branchId)
+  return <KitchenDisplayWorkspace key={branchId ?? "none"} />
+}
+
+function KitchenDisplayWorkspace() {
   const { toast } = useToast()
   const [params, setParams] = useSearchParams()
   const { key: locationKey } = useLocation()
@@ -373,10 +381,13 @@ export default function KitchenDisplayPage() {
   const [weightUnit, setWeightUnit] = React.useState<WeightUnit>("kg")
   const [filter, setFilter] = React.useState<KDSFilter>("ALL")
   const [search, setSearch] = React.useState("")
+  const [view, setView] = React.useState<"TABLE" | "DISH">("TABLE")
+  const activeView = hasNotification ? "TABLE" : view
 
   // Modal xác nhận nhiều món cùng bàn
   const [batchModalState, setBatchModalState] = React.useState<{
     tableName: string
+    byDish: boolean
     items: KDSTicketItem[]
     selectedIds: Set<number>
   } | null>(null)
@@ -394,83 +405,58 @@ export default function KitchenDisplayPage() {
     return () => window.clearInterval(timer)
   }, [])
 
-  // Fetch all open sessions (làm mới mỗi 1 giây)
+  const queryClient = useQueryClient()
+  const connected = useAppSelector(
+    ({ notification }) => branchId != null && notification.connectedBranch === branchId,
+  )
+  const fallbackInterval = connected ? undefined : 1000
   const {
     data: sessions,
     isLoading: sessionsLoading,
     error: sessionsError,
-  } = useOpenSessionsByBranch(branchId ?? undefined, { refetchInterval: 1000 })
+  } = useOpenSessionsByBranch(branchId ?? undefined, { refetchInterval: fallbackInterval })
 
-  // Aggregate all order details từ tất cả sessions (để đơn giản, tôi sẽ fetch từng session)
-  // Trong production, backend nên có endpoint GET /order-details/branch/{branchId}
-  const [allOrderDetails, setAllOrderDetails] = React.useState<
-    Array<{ sessionId: number; tableName: string; takeaway?: boolean; detail: OrderDetail }>
-  >([])
-  const [detailsError, setDetailsError] = React.useState("")
-  const [detailsLoaded, setDetailsLoaded] = React.useState(false)
+  // The staff STOMP subscription invalidates these same query keys, including on reconnect.
+  const detailQueries = useQueries({
+    queries: (sessions ?? []).map((session) => ({
+      queryKey: qk.orderDetails.bySession(session.id),
+      queryFn: () => getOrderDetailsBySession(session.id),
+      retry: retryUnlessStatus([401, 403, 404]),
+      refetchInterval: (query: { state: { error: unknown } }) =>
+        isApiStatus(query.state.error, 401, 403, 404) ? false : fallbackInterval,
+    })),
+  })
+  const detailsError = detailQueries.find((query) => query.error)?.error
+  const detailsLoaded = detailQueries.every((query) => !query.isPending)
+  const allOrderDetails = (sessions ?? []).flatMap((session, index) => {
+    const query = detailQueries[index]
+    if (isApiStatus(query.error, 401, 403, 404)) return []
+    return (query.data ?? []).map((detail) => ({
+      sessionId: session.id,
+      tableName: session.tableName || `Bàn ${session.tableId}`,
+      takeaway: session.takeaway,
+      detail,
+    }))
+  })
 
-  // Mutations
-  // PENDING → PREPARING theo danh sách món đã duyệt.
   const batchConfirmMutation = useBatchConfirmOrderDetails()
-  // Ghi nhận số phần và chuyển sang SERVED khi đủ.
   const markServedMutation = useMarkServed()
   const confirmWeightMutation = useConfirmWeight()
 
-  // Dùng chung client xác thực cho cả lần tải đầu và các lượt làm mới.
-  React.useEffect(() => {
-    if (!sessions?.length) {
-      setAllOrderDetails([])
-      setDetailsError("")
-      setDetailsLoaded(false)
-      return
-    }
-
-    const activeSessions = sessions
-    let stopped = false
-    let timer: ReturnType<typeof setTimeout>
-
-    async function refreshDetails() {
-      const results = await Promise.allSettled(
-        activeSessions.map(async (session) => {
-          const details = await getOrderDetailsBySession(session.id)
-          return details.map((detail) => ({
-            sessionId: session.id,
-            tableName: session.tableName || `Bàn ${session.tableId}`,
-            takeaway: session.takeaway,
-            detail,
-          }))
+  function updateCachedDetails(updates: ReadonlyMap<number, Partial<OrderDetail>>) {
+    for (const session of sessions ?? []) {
+      const key = qk.orderDetails.bySession(session.id)
+      queryClient.setQueryData<OrderDetail[]>(key, (previous) =>
+        previous?.map((detail) => {
+          const update = updates.get(detail.id)
+          return update ? { ...detail, ...update } : detail
         }),
       )
-      if (stopped) return
-
-      const failed = results.find((result) => result.status === "rejected")
-      setDetailsLoaded(true)
-      setDetailsError(failed ? getErrorMessage(failed.reason) : "")
-      setAllOrderDetails((previous) =>
-        results.flatMap((result, index) => {
-          if (result.status === "fulfilled") return result.value
-          if (isApiStatus(result.reason, 401, 403, 404)) return []
-          return previous.filter((item) => item.sessionId === activeSessions[index].id)
-        }),
-      )
-      if (
-        !results.every(
-          (result) => result.status === "rejected" && isApiStatus(result.reason, 401, 403),
-        )
-      ) {
-        timer = setTimeout(() => void refreshDetails(), 1000)
-      }
     }
-
-    void refreshDetails()
-    return () => {
-      stopped = true
-      clearTimeout(timer)
-    }
-  }, [sessions])
+  }
 
   // Convert OrderDetail to KDSTicketItem
-  const tickets = React.useMemo((): KDSTicketItem[] => {
+  const tickets = ((): KDSTicketItem[] => {
     const ordersBySession = new Map<number, Map<number, number>>()
     for (const { sessionId, detail } of allOrderDetails) {
       const orders = ordersBySession.get(sessionId) ?? new Map<number, number>()
@@ -532,10 +518,12 @@ export default function KitchenDisplayPage() {
           status: detail.status,
         }
       })
-  }, [allOrderDetails, now])
+  })()
 
   const totalCount = countPortions(tickets)
   const pendingTickets = tickets.filter((item) => item.status === "PENDING")
+  const reviewedIds = new Set(batchModalState?.items.map((item) => item.id))
+  const liveReviewItems = pendingTickets.filter((item) => reviewedIds.has(item.id))
   const byColumn = React.useMemo(() => {
     const groups: Record<KDSColumn, KDSTicketItem[]> = {
       AWAITING_CONFIRM: [],
@@ -581,11 +569,14 @@ export default function KitchenDisplayPage() {
     trigger: HTMLButtonElement,
     focusedOrder?: number,
     acrossTables = false,
+    dishName?: string,
   ) {
     batchTriggerRef.current = trigger
     const rounds = groupByRound(items)
     setBatchModalState({
-      tableName: acrossTables ? "Các bàn đang hiển thị" : formatTableName(items[0].tableName),
+      tableName:
+        dishName ?? (acrossTables ? "Các bàn đang hiển thị" : formatTableName(items[0].tableName)),
+      byDish: dishName !== undefined,
       items: rounds.flatMap(([, roundItems]) => roundItems),
       selectedIds: new Set(
         items
@@ -639,21 +630,7 @@ export default function KitchenDisplayPage() {
           servedPortions += updates[index].quantity
         }
       })
-      setAllOrderDetails((prev) =>
-        prev.map((item) => {
-          const update = updatedDetails.get(item.detail.id)
-          return update
-            ? {
-                ...item,
-                detail: {
-                  ...item.detail,
-                  status: update.status,
-                  servedQuantity: update.servedQuantity,
-                },
-              }
-            : item
-        }),
-      )
+      updateCachedDetails(updatedDetails)
       const failed = selectedServePortions - servedPortions
       toast({
         title: failed > 0 ? "Còn món chưa cập nhật" : "Đã cập nhật phục vụ",
@@ -701,12 +678,7 @@ export default function KitchenDisplayPage() {
       return
     }
 
-    const pendingIds = new Set(
-      tickets.filter((item) => item.status === "PENDING").map((item) => item.id),
-    )
-    const selectedItems = batchModalState.items.filter(
-      (item) => batchModalState.selectedIds.has(item.id) && pendingIds.has(item.id),
-    )
+    const selectedItems = liveReviewItems.filter((item) => batchModalState.selectedIds.has(item.id))
     if (!selectedItems.length) {
       setBatchModalState(null)
       toast({ title: "Các món đã được cập nhật ở nơi khác", variant: "warning" })
@@ -720,16 +692,15 @@ export default function KitchenDisplayPage() {
       const result = await batchConfirmMutation.mutateAsync({
         orderDetailIds: selectedItems.map((item) => item.orderDetailId),
       })
-      const statuses = new Map(result.map((item) => [item.id, item.status]))
-
-      setAllOrderDetails((prev) =>
-        prev.map((item) => {
-          const status = statuses.get(item.detail.id)
-          return status ? { ...item, detail: { ...item.detail, status } } : item
-        }),
+      const confirmedIds = new Set(
+        result
+          .filter((item) => item.status === "PREPARING" && item.newlyConfirmed !== false)
+          .map((item) => item.id),
       )
 
-      const printable = selectedItems.filter((item) => statuses.get(item.id) === "PREPARING")
+      updateCachedDetails(new Map(result.map((item) => [item.id, item])))
+
+      const printable = selectedItems.filter((item) => confirmedIds.has(item.id))
       for (const items of groupTicketsByTable(printable)) {
         printKitchenSlip({
           branchName: branch?.name,
@@ -775,20 +746,11 @@ export default function KitchenDisplayPage() {
       // FE cho chọn đơn vị kg/g, nhưng BE luôn nhận & tính theo kg — quy đổi trước khi gửi.
       const weightKg = toKg(rawValue, weightUnit)
 
-      // Cập nhật giao diện ngay lập tức
-      setAllOrderDetails((prev) =>
-        prev.map((item) =>
-          item.detail.id === weighModalTicket.orderDetailId
-            ? { ...item, detail: { ...item.detail, status: "PREPARING", weightKg } }
-            : item,
-        ),
-      )
-
-      await confirmWeightMutation.mutateAsync({
+      const updated = await confirmWeightMutation.mutateAsync({
         id: weighModalTicket.orderDetailId,
         body: { weightKg },
       })
-
+      updateCachedDetails(new Map([[updated.id, updated]]))
       toast({
         title: "Đã ghi nhận số cân",
         description: `${weighModalTicket.dishName} (${formatWeight(weightKg)}) đã chuyển sang Đang chế biến.`,
@@ -849,7 +811,8 @@ export default function KitchenDisplayPage() {
   const columns = MOBILE_TABS.map((tab) => tab.value)
   const desktopColumns = activeFilter === "ALL" ? columns : [activeFilter]
   const splitColumns = desktopColumns.length > 1
-  const loadError = sessionsError ? getErrorMessage(sessionsError) : detailsError
+  const loadError =
+    sessionsError || detailsError ? getErrorMessage(sessionsError || detailsError) : ""
   const isLoading = sessionsLoading || (Boolean(sessions?.length) && !detailsLoaded)
   const subtitle = isLoading
     ? "Đang tải món…"
@@ -923,18 +886,61 @@ export default function KitchenDisplayPage() {
       />
 
       <div className="space-y-4 px-4 py-4 sm:px-6 lg:px-8">
-        <div
-          role="group"
-          aria-label="Lọc trạng thái món"
-          className="flex flex-wrap gap-2 md:hidden"
-        >
-          {MOBILE_TABS.map((tab) =>
-            renderFilter(tab.value, tab.label, mobileTab === tab.value, () => {
-              setMobileSelection({ key: locationKey, tab: tab.value })
-            }),
-          )}
-        </div>
+        {activeView === "DISH" ? (
+          <div
+            role="group"
+            aria-label="Lọc trạng thái món"
+            className="flex flex-wrap gap-2 md:hidden"
+          >
+            {FILTER_TABS.map((tab) =>
+              renderFilter(tab.value, tab.label, activeFilter === tab.value, () =>
+                setFilter(tab.value),
+              ),
+            )}
+          </div>
+        ) : (
+          <div
+            role="group"
+            aria-label="Lọc trạng thái món"
+            className="flex flex-wrap gap-2 md:hidden"
+          >
+            {MOBILE_TABS.map((tab) =>
+              renderFilter(tab.value, tab.label, mobileTab === tab.value, () => {
+                setMobileSelection({ key: locationKey, tab: tab.value })
+              }),
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            role="group"
+            aria-label="Chế độ hiển thị"
+            className="flex rounded-lg border border-border-default bg-surface-card p-1"
+          >
+            {(
+              [
+                ["TABLE", "Theo đơn"],
+                ["DISH", "Theo món"],
+              ] as const
+            ).map(([value, label]) => (
+              <Button
+                key={value}
+                type="button"
+                variant="ghost"
+                aria-pressed={activeView === value}
+                className={cn(
+                  "min-h-11 rounded-md px-4",
+                  activeView === value && "bg-brand-primary-subtle text-brand-primary",
+                )}
+                onClick={() => {
+                  clearNotification()
+                  setView(value)
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
           <div className="w-full sm:max-w-80">
             <SearchInput
               aria-label="Tìm bàn hoặc món"
@@ -1005,103 +1011,152 @@ export default function KitchenDisplayPage() {
           </p>
         ) : null}
 
-        <div className={cn("grid items-start gap-4", splitColumns && "md:grid-cols-2")}>
-          {MOBILE_TABS.map(({ value: column, label, dotColor }) => {
-            const groups = matchingGroups[column]
-            const pending =
-              column === "AWAITING_CONFIRM" && canConfirm
-                ? groups.flat().filter((ticket) => ticket.status === "PENDING")
-                : []
-            const itemCount = groups.reduce((sum, group) => sum + countPortions(group), 0)
-            return (
-              <section
-                key={column}
-                aria-label={label}
-                className={cn(
-                  "min-w-0 space-y-2",
-                  column !== mobileTab && "hidden",
-                  desktopColumns.includes(column) ? "md:block" : "md:hidden",
+        {activeView === "DISH" ? (
+          <>
+            <p className="text-sm text-text-secondary">
+              Tổng số phần theo món trong chi nhánh. Mở chi tiết để xem tùy chọn, ghi chú và bàn cần
+              phục vụ.
+            </p>
+            {tickets.some(
+              (item) =>
+                (activeFilter === "ALL" || item.column === activeFilter) && matchesSearch(item),
+            ) ? (
+              <KitchenDishView
+                items={tickets.filter(
+                  (item) =>
+                    (activeFilter === "ALL" || item.column === activeFilter) && matchesSearch(item),
                 )}
-              >
-                <div
+                newestFirst={newestFirst}
+                onReview={
+                  canConfirm
+                    ? (items, trigger) =>
+                        openBatchReview(items, trigger, undefined, true, items[0].dishName)
+                    : undefined
+                }
+                onServe={
+                  canServe
+                    ? (items, trigger) => {
+                        serveTriggerRef.current = trigger
+                        setServeQuantities({})
+                        setServeItems(items)
+                      }
+                    : undefined
+                }
+                onWeigh={
+                  canWeigh
+                    ? (item) => {
+                        setWeighModalTicket(item)
+                        setWeightUnit("kg")
+                        setWeightInput("1.2")
+                      }
+                    : undefined
+                }
+              />
+            ) : !loadError ? (
+              <p className="rounded-card border border-dashed border-border-default bg-surface-card p-6 text-center text-sm text-text-secondary">
+                {isLoading ? "Đang tải danh sách món…" : "Không có món nào phù hợp."}
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <div className={cn("grid items-start gap-4", splitColumns && "md:grid-cols-2")}>
+            {MOBILE_TABS.map(({ value: column, label, dotColor }) => {
+              const groups = matchingGroups[column]
+              const pending =
+                column === "AWAITING_CONFIRM" && canConfirm
+                  ? groups.flat().filter((ticket) => ticket.status === "PENDING")
+                  : []
+              const itemCount = groups.reduce((sum, group) => sum + countPortions(group), 0)
+              return (
+                <section
+                  key={column}
+                  aria-label={label}
                   className={cn(
-                    "flex flex-wrap items-center gap-2 px-0.5",
-                    splitColumns && "md:min-h-11",
+                    "min-w-0 space-y-2",
+                    column !== mobileTab && "hidden",
+                    desktopColumns.includes(column) ? "md:block" : "md:hidden",
                   )}
                 >
-                  <h2 className="flex items-center gap-2 text-sm font-bold text-text-primary">
-                    <span aria-hidden="true" className={cn("size-2 rounded-full", dotColor)} />
-                    {label}
-                  </h2>
-                  <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-text-secondary">
-                    {itemCount} món
-                  </span>
-                  {pending.length > 0 && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="ml-auto min-h-11 text-blue-800"
-                      onClick={(event) =>
-                        openBatchReview(pending, event.currentTarget, undefined, true)
-                      }
-                    >
-                      Xác nhận tất cả
-                    </Button>
-                  )}
-                </div>
-                {groups.length > 0 ? (
                   <div
                     className={cn(
-                      "grid gap-2.5 sm:grid-cols-2",
-                      splitColumns ? "md:grid-cols-1 xl:grid-cols-2" : "xl:grid-cols-3",
+                      "flex flex-wrap items-center gap-2 px-0.5",
+                      splitColumns && "md:min-h-11",
                     )}
                   >
-                    {groups.map((items) => (
-                      <KitchenTableTicket
-                        key={items[0].tableSessionId}
-                        items={items}
-                        focusedOrder={
-                          hasNotification &&
-                          items[0].tableSessionId === targetSession &&
-                          items.some((item) => item.orderId === targetOrder)
-                            ? targetOrder
-                            : undefined
+                    <h2 className="flex items-center gap-2 text-sm font-bold text-text-primary">
+                      <span aria-hidden="true" className={cn("size-2 rounded-full", dotColor)} />
+                      {label}
+                    </h2>
+                    <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-text-secondary">
+                      {itemCount} món
+                    </span>
+                    {pending.length > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="ml-auto min-h-11 text-blue-800"
+                        onClick={(event) =>
+                          openBatchReview(pending, event.currentTarget, undefined, true)
                         }
-                        onReview={canConfirm ? openBatchReview : undefined}
-                        onServe={
-                          canServe
-                            ? (dishes, trigger) => {
-                                serveTriggerRef.current = trigger
-                                setServeQuantities({})
-                                setServeItems(dishes)
-                              }
-                            : undefined
-                        }
-                        onWeigh={
-                          canWeigh
-                            ? (item) => {
-                                setWeighModalTicket(item)
-                                setWeightUnit("kg")
-                                setWeightInput("1.2")
-                              }
-                            : undefined
-                        }
-                      />
-                    ))}
+                      >
+                        Xác nhận tất cả
+                      </Button>
+                    )}
                   </div>
-                ) : !loadError ? (
-                  <p className="rounded-card border border-dashed border-border-default bg-surface-card p-6 text-center text-sm text-text-secondary">
-                    {isLoading
-                      ? "Đang tải danh sách món…"
-                      : query
-                        ? "Không tìm thấy bàn hoặc món phù hợp."
-                        : "Không có món nào trong mục này."}
-                  </p>
-                ) : null}
-              </section>
-            )
-          })}
-        </div>
+                  {groups.length > 0 ? (
+                    <div
+                      className={cn(
+                        "grid gap-2.5 sm:grid-cols-2",
+                        splitColumns ? "md:grid-cols-1 xl:grid-cols-2" : "xl:grid-cols-3",
+                      )}
+                    >
+                      {groups.map((items) => (
+                        <KitchenTableTicket
+                          key={items[0].tableSessionId}
+                          items={items}
+                          focusedOrder={
+                            hasNotification &&
+                            items[0].tableSessionId === targetSession &&
+                            items.some((item) => item.orderId === targetOrder)
+                              ? targetOrder
+                              : undefined
+                          }
+                          onReview={canConfirm ? openBatchReview : undefined}
+                          onServe={
+                            canServe
+                              ? (dishes, trigger) => {
+                                  serveTriggerRef.current = trigger
+                                  setServeQuantities({})
+                                  setServeItems(dishes)
+                                }
+                              : undefined
+                          }
+                          onWeigh={
+                            canWeigh
+                              ? (item) => {
+                                  setWeighModalTicket(item)
+                                  setWeightUnit("kg")
+                                  setWeightInput("1.2")
+                                }
+                              : undefined
+                          }
+                        />
+                      ))}
+                    </div>
+                  ) : !loadError ? (
+                    <p className="rounded-card border border-dashed border-border-default bg-surface-card p-6 text-center text-sm text-text-secondary">
+                      {isLoading
+                        ? "Đang tải danh sách món…"
+                        : query
+                          ? "Không tìm thấy bàn hoặc món phù hợp."
+                          : "Không có món nào trong mục này."}
+                    </p>
+                  ) : null}
+                </section>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       <Dialog
@@ -1368,7 +1423,8 @@ export default function KitchenDisplayPage() {
       {canConfirm && batchModalState && (
         <BatchReviewDialog
           tableName={batchModalState.tableName}
-          items={batchModalState.items}
+          byDish={batchModalState.byDish}
+          items={batchConfirmMutation.isPending ? batchModalState.items : liveReviewItems}
           selectedIds={batchModalState.selectedIds}
           now={now}
           submitting={batchConfirmMutation.isPending}

@@ -552,14 +552,14 @@ test("groups dishes per table and serves the exact selected quantity", async ({
   const cards = pending.getByRole("article")
   await expect(cards).toHaveCount(3)
   const positions = await Promise.all([0, 1, 2].map((index) => cards.nth(index).boundingBox()))
-  expect(new Set(positions.map((position) => position?.y)).size).toBe(1)
-  expect(new Set(positions.map((position) => position?.x)).size).toBe(3)
+  expect(new Set(positions.map((position) => position?.y)).size).toBe(2)
+  expect(new Set(positions.map((position) => position?.x)).size).toBe(2)
   await expect(table.getByRole("listitem")).toHaveCount(3)
   await expect(table.getByText("Ghi chú: Không hành")).toBeVisible()
   await expect(table.getByText("Trứng", { exact: true })).toBeVisible()
-  await expect(table.getByText("47 phút")).toHaveClass(/bg-amber-100/)
-  await expect(newTable.getByText("vừa gửi")).toHaveClass(/bg-emerald-100/)
-  expect((await pending.boundingBox())!.width).toBeGreaterThan((await cooking.boundingBox())!.width)
+  await expect(table.getByText("47 phút")).toHaveClass(/bg-red-100/)
+  await expect(newTable.getByText("0 phút")).toHaveClass(/bg-emerald-100/)
+  expect((await pending.boundingBox())!.width).toBeCloseTo((await cooking.boundingBox())!.width)
   await page.screenshot({
     path: testInfo.outputPath("kitchen-by-table-desktop.png"),
     animations: "disabled",
@@ -615,10 +615,105 @@ test("groups dishes per table and serves the exact selected quantity", async ({
   await expect(increase).toBeDisabled()
   await serveDialog.getByRole("button", { name: "Xác nhận 4 phần" }).click()
   await expect(serveDialog).toBeHidden()
-  await expect(cooking).toBeHidden()
+  await expect(cooking.getByRole("article")).toHaveCount(0)
   expect(serveRequests.slice(1).sort((first, second) => first.id - second.id)).toEqual([
     { id: 105, quantity: 1, expectedServedQuantity: 1 },
     { id: 106, quantity: 2, expectedServedQuantity: 0 },
     { id: 108, quantity: 1, expectedServedQuantity: 0 },
   ])
+})
+
+test("dish view totals across tables and refreshes from staff WebSocket events", async ({
+  page,
+}) => {
+  await signIn(page)
+  await mockKitchenPrinting(page)
+  const other = { ...detail, id: 41, orderId: 21, quantity: 4, note: "Không hành" }
+  const newLine = { ...detail, id: 42, orderId: 22, quantity: 2 }
+  const confirmed = new Set<number>()
+  let arriving = false
+  const detailHeaders = await kitchenApi(
+    page,
+    "normal",
+    (id) => {
+      const lines = id === 12 ? [detail, ...(arriving ? [newLine] : [])] : [other]
+      return lines.map((item) => ({
+        ...item,
+        status: confirmed.has(item.id) ? "PREPARING" : "PENDING",
+      }))
+    },
+    [session, { ...session, id: 13, tableId: 13, tableName: "Bàn 13" }],
+  )
+
+  let publish: (() => void) | undefined
+  let disconnect: (() => Promise<void>) | undefined
+  await page.routeWebSocket(/\/ws\/[^/]+\/[^/]+\/websocket$/, (socket) => {
+    socket.onMessage((message) => {
+      if (typeof message !== "string") return
+      const [frame = ""] = JSON.parse(message) as string[]
+      if (frame.startsWith("CONNECT")) {
+        socket.send("a" + JSON.stringify(["CONNECTED\nversion:1.2\nheart-beat:0,0\n\n\u0000"]))
+      }
+      const topic = "/topic/branch/1/session-updated"
+      const id = frame.match(/^id:(.*)$/m)?.[1]
+      if (frame.startsWith("SUBSCRIBE") && frame.includes(`destination:${topic}\n`) && id) {
+        disconnect = () => socket.close()
+        publish = () =>
+          socket.send(
+            "a" +
+              JSON.stringify([
+                `MESSAGE\ndestination:${topic}\nsubscription:${id}\nmessage-id:${Date.now()}\n\n{"tableSessionId":12}\u0000`,
+              ]),
+          )
+      }
+    })
+    socket.send("o")
+  })
+  await page.route("**/api/v1/order-details/batch-confirm", async (route) => {
+    const headers = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "*",
+      "Access-Control-Allow-Methods": "POST,OPTIONS",
+    }
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers })
+    const ids: number[] = route.request().postDataJSON().orderDetailIds
+    expect([...ids].sort()).toEqual([31, 41, 42])
+    ids.forEach((id) => confirmed.add(id))
+    return route.fulfill({
+      headers,
+      json: { data: ids.map((id) => ({ id, status: "PREPARING", newlyConfirmed: true })) },
+    })
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(kitchenPath)
+  await page.getByRole("button", { name: "Theo món", exact: true }).click()
+  const dish = page.getByRole("article", { name: DISH, exact: true })
+  await expect(dish.getByRole("button", { name: "Xác nhận 10 phần" })).toBeVisible()
+  await expect.poll(() => Boolean(publish)).toBe(true)
+  await dish.getByRole("button", { name: new RegExp(DISH) }).click()
+  await expect(dish.getByText("Bàn 12", { exact: true })).toBeVisible()
+  await expect(dish.getByText("Bàn 13", { exact: true })).toBeVisible()
+  await expect(dish.getByText("Ghi chú: Không hành", { exact: true })).toBeVisible()
+  // Once connected the KDS must remain idle until the server publishes an event.
+  await page.waitForTimeout(500)
+  const requestCount = detailHeaders.length
+  arriving = true
+  await page.waitForTimeout(1500)
+  expect(detailHeaders.length).toBe(requestCount)
+  await expect(dish.getByRole("button", { name: "Xác nhận 10 phần" })).toBeVisible()
+  publish!()
+  await dish.getByRole("button", { name: "Xác nhận 12 phần" }).click()
+  const dialog = page.getByRole("dialog", { name: `Xác nhận theo món — ${DISH}` })
+  await expect(dialog.getByRole("status")).toHaveText("Đã chọn 12/12 phần")
+  await dialog.getByRole("button", { name: /Xác nhận & In/ }).click()
+  await expect(dialog).toBeHidden()
+  await expect(dish.getByRole("button", { name: "Đã phục vụ", exact: true })).toHaveCount(2)
+  await expect(dish.getByRole("button", { name: /Xác nhận \d+ phần/ })).toHaveCount(0)
+  await disconnect!()
+  const disconnectedCount = detailHeaders.length
+  await expect.poll(() => detailHeaders.length).toBeGreaterThan(disconnectedCount)
+  await page.getByRole("button", { name: "Theo đơn", exact: true }).click()
+  await expect(
+    page.getByRole("region", { name: "Đang chế biến", exact: true }).getByRole("article"),
+  ).toHaveCount(2)
 })

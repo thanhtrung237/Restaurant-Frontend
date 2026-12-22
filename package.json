@@ -11,7 +11,8 @@
     "format": "prettier --write --ignore-unknown",
     "format:check": "prettier --check --ignore-unknown",
     "preview": "vite preview",
-    "test:qr": "playwright test"
+    "test:qr": "playwright test",
+    "test:e2e": "playwright test --config playwright.e2e.config.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",
